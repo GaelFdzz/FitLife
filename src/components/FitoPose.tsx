@@ -1,3 +1,4 @@
+import { asset } from "../lib/asset"
 import { useRef } from "react"
 import { gsap, reducedMotion, useGSAP } from "../lib/motion"
 
@@ -21,7 +22,7 @@ export default function FitoPose({ pose, className = "w-44" }: { pose: keyof typ
       .from(ref.current, { scale: 0.6, autoAlpha: 0, transformOrigin: "50% 100%", duration: 0.5, ease: "back.out(1.9)" })
       .to(ref.current, { keyframes: move, transformOrigin: "50% 100%", duration, repeat, repeatDelay: 0.25, ease: "sine.inOut" })
   }, { dependencies: [pose] })
-  return <img ref={ref} src={`/img/fito-${pose}.webp`} width={720} height={height} alt="" className={`h-auto flex-none ${className}`} />
+  return <img ref={ref} src={asset(`img/fito-${pose}.webp`)} width={720} height={height} alt="" className={`h-auto flex-none ${className}`} />
 }
 
 /** Pantalla vacía, de error o de éxito: Fito, qué pasa y qué hacer. */

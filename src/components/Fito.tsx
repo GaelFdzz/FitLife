@@ -1,3 +1,4 @@
+import { asset } from "../lib/asset"
 import { useId, useRef } from "react"
 import { gsap, reducedMotion, useGSAP } from "../lib/motion"
 
@@ -59,8 +60,8 @@ export default function Fito({ className = "", cheer = 0, label }: { className?:
         {eyes.map((e, i) => <clipPath key={i} id={`${id}-w${i}`}><circle cx={e.cx} cy="878" r="129" /></clipPath>)}</defs>
       <g data-jump>
         <g data-body>
-          <image href="/img/fito-cuerpo.webp" {...FRAME} />
-          <image data-arm href="/img/fito-brazo.webp" {...FRAME} />
+          <image href={asset("img/fito-cuerpo.webp")} {...FRAME} />
+          <image data-arm href={asset("img/fito-brazo.webp")} {...FRAME} />
           {eyes.map((e, i) => (
             <g key={i} data-eye>
               <g clipPath={`url(#${id}-${i})`}>

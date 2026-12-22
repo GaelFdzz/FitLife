@@ -1,3 +1,4 @@
+import { asset } from "./lib/asset"
 import { Navigate, Route, Routes } from "react-router-dom"
 import DashboardLayout from "./layout/DashboardLayout"
 import Dashboard from "./pages/Dashboard"
@@ -45,7 +46,7 @@ function App() {
         pauseOnHover
         draggable
         theme="dark"
-        icon={p => p.type === "success" ? <img src="/img/fito-cabeza.webp" alt="" className="w-7 max-w-none" /> : p.type === "default" ? null : Icons[p.type](p)}
+        icon={p => p.type === "success" ? <img src={asset("img/fito-cabeza.webp")} alt="" className="w-7 max-w-none" /> : p.type === "default" ? null : Icons[p.type](p)}
       />
       <Routes>
         <Route path="/" element={<LandinPage />} />

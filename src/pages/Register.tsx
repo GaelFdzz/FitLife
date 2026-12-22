@@ -58,7 +58,9 @@ export default function RegisterPage() {
             if (supabaseError) {
                 const msg = supabaseError.message.includes("already registered")
                     ? "Este correo ya está registrado. Usa otro o inicia sesión."
-                    : supabaseError.message
+                    : supabaseError.message.includes("fetch")
+                        ? "El registro no está disponible ahora mismo. Puedes entrar con la cuenta demo."
+                        : supabaseError.message
                 setError(msg)
                 toast.error(msg, { autoClose: 7000 })
                 setLoading(false)

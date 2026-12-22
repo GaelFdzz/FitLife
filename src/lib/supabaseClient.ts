@@ -28,7 +28,7 @@ export const signUp = async (
         height: parseFloat(userData.height),
         goal: userData.goal,
       },
-      emailRedirectTo: window.location.origin,
+      emailRedirectTo: window.location.origin + import.meta.env.BASE_URL,
     },
   })
   return { data, error }

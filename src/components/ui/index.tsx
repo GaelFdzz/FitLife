@@ -1,3 +1,4 @@
+import { asset } from "../../lib/asset"
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { X } from "lucide-react"
@@ -256,7 +257,7 @@ export function useFlipList(key: string) {
 export function Logo({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-1.5 ${className}`}>
-      <span aria-hidden className="block h-8 w-6 bg-current" style={{ mask: "url(/logofit.png) center / 74px no-repeat", WebkitMask: "url(/logofit.png) center / 74px no-repeat" }} />
+      <span aria-hidden className="block h-8 w-6 bg-current" style={{ mask: `url(${asset("logofit.png")}) center / 74px no-repeat`, WebkitMask: `url(${asset("logofit.png")}) center / 74px no-repeat` }} />
       <span className="stamp text-xl">FitLife</span>
     </span>
   )

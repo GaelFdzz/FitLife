@@ -6,7 +6,7 @@ import '../globlal.css'
 import { AuthProvider } from './context/AuthContext.tsx'
 
 createRoot(document.getElementById('root')!).render(
-  <BrowserRouter>
+  <BrowserRouter basename={import.meta.env.BASE_URL}>
     <StrictMode>
       <AuthProvider>
         <App />

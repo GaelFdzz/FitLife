@@ -24,6 +24,8 @@ El progreso se carga en una barra: cada día que entrenas y cada sesión que ter
 
 ## Pruébala sin registrarte
 
+**[Abrir FitLife](https://gaelfdzz.github.io/FitLife/)**
+
 Pulsa **Probar la demo** en la portada, o inicia sesión con:
 
 | Correo | Contraseña |
@@ -117,6 +119,10 @@ También usa la función `increment_session_exercises(session_id)`.
 
 </details>
 
+## Publicación
+
+Cada cambio en `main` se publica en GitHub Pages con [este flujo](.github/workflows/pages.yml). Para activar las cuentas reales, añade `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en **Settings → Secrets and variables → Actions → Variables**.
+
 ## Estructura
 
 ```text
@@ -133,7 +139,7 @@ src/
 
 ## Estado del proyecto
 
-Proyecto de portafolio, no está en producción. Las cuentas, el perfil, los planes y las sesiones usan datos reales. Las estadísticas de Inicio, Nutrición, Progreso, Logros y la lista de notificaciones muestran por ahora datos de ejemplo.
+Proyecto de portafolio. Las cuentas, el perfil, los planes y las sesiones usan datos reales. Las estadísticas de Inicio, Nutrición, Progreso, Logros y la lista de notificaciones muestran por ahora datos de ejemplo.
 
 ## Créditos
 

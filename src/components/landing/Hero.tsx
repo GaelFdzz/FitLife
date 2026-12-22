@@ -1,3 +1,4 @@
+import { asset } from "../../lib/asset"
 import { useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowLeft, ArrowRight } from "lucide-react"
@@ -78,7 +79,7 @@ function TipsCard() {
     <div data-card className="flex flex-col justify-between gap-4 overflow-hidden rounded-[24px] bg-white/12 p-5 backdrop-blur-md">
       <p ref={text} aria-live="polite" className="text-lg leading-snug font-medium">{tips[i]}</p>
       <div className="flex items-center justify-between">
-        <span className="num flex items-center gap-3 text-sm text-white/80"><img src="/img/fito-cabeza.webp" width={256} height={273} alt="" className="w-9" />Consejo de Fito, {i + 1} de {tips.length}</span>
+        <span className="num flex items-center gap-3 text-sm text-white/80"><img src={asset("img/fito-cabeza.webp")} width={256} height={273} alt="" className="w-9" />Consejo de Fito, {i + 1} de {tips.length}</span>
         <span className="flex gap-2">
           <button type="button" data-press className={round} onClick={() => go(-1)} aria-label="Consejo anterior"><ArrowLeft /></button>
           <button type="button" data-press className={round} onClick={() => go(1)} aria-label="Consejo siguiente"><ArrowRight /></button>
@@ -93,7 +94,7 @@ export default function Hero() {
     <section data-hero className="lp-dark relative m-2 flex min-h-[calc(100svh-16px)] flex-col justify-between overflow-hidden rounded-[32px] sm:m-3 sm:min-h-[calc(100svh-24px)]">
       <div aria-hidden className="absolute inset-x-0 -top-[4%] h-[62%] lg:-top-[16%] lg:right-[-14%] lg:h-auto lg:bottom-0">
         <div data-hero-move className="size-full">
-          <img data-hero-photo src="/img/hero.webp" width={2000} height={1333} alt="" fetchPriority="high" className="size-full object-cover brightness-125" />
+          <img data-hero-photo src={asset("img/hero.webp")} width={2000} height={1333} alt="" fetchPriority="high" className="size-full object-cover brightness-125" />
         </div>
       </div>
       <div aria-hidden className="absolute inset-0 bg-linear-to-t from-floor from-30% to-transparent to-75% lg:from-0% lg:to-40%" />

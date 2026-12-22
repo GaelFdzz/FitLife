@@ -1,3 +1,4 @@
+import { asset } from "../lib/asset"
 import { useRef } from "react"
 import { Link } from "react-router-dom"
 import Fito from "./Fito"
@@ -27,7 +28,7 @@ export default function AuthShell({ title, lead, slots, barLabel, children }: {
         </main>
       </div>
       <aside className="relative hidden overflow-hidden bg-mat lg:block">
-        <img data-photo src="/img/mancuernas.jpg" alt="" className="absolute inset-0 size-full object-cover opacity-45 grayscale" />
+        <img data-photo src={asset("img/mancuernas.jpg")} alt="" className="absolute inset-0 size-full object-cover opacity-45 grayscale" />
         <div className="absolute inset-x-0 bottom-0 bg-floor py-8">
           {/* Fito celebra cada dato completo */}
           <Fito cheer={slots.filter(s => s.on).length} className="absolute right-[8%] bottom-full w-[min(46%,300px)]" />

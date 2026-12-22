@@ -1,3 +1,4 @@
+import { asset } from "../../lib/asset"
 import { useLayoutEffect, useRef, useState } from "react"
 import Fito from "../Fito"
 import { Meter } from "../ui"
@@ -16,15 +17,15 @@ const macros = [["Proteína", 96, 150, "var(--color-go)"], ["Carbohidratos", 182
 function Scene({ tab }: { tab: Tab }) {
   if (tab === "entrena") return (
     <>
-      <img data-in src="/img/app-inicio.webp" width={2160} height={1350} loading="lazy" alt="Inicio de FitLife en la computadora: la semana en la barra y la rutina de hoy"
+      <img data-in src={asset("img/app-inicio.webp")} width={2160} height={1350} loading="lazy" alt="Inicio de FitLife en la computadora: la semana en la barra y la rutina de hoy"
         className="absolute top-[12%] left-[5%] hidden w-[78%] rounded-[16px] ring-1 ring-white/15 sm:block" />
-      <img data-in src="/img/app-sesion-movil.webp" width={780} height={1688} loading="lazy" alt="Sesión en el teléfono: peso muerto rumano, series, repeticiones y cronómetro"
+      <img data-in src={asset("img/app-sesion-movil.webp")} width={780} height={1688} loading="lazy" alt="Sesión en el teléfono: peso muerto rumano, series, repeticiones y cronómetro"
         className="absolute top-[8%] left-1/2 w-[250px] -translate-x-1/2 rounded-[34px] border-[6px] border-black ring-2 ring-white/20 sm:top-[16%] sm:right-[5%] sm:left-auto sm:w-[clamp(210px,23%,290px)] sm:translate-x-0" />
     </>
   )
   if (tab === "come") return (
     <>
-      <img src="/img/comida.webp" width={1000} height={750} loading="lazy" alt="Plato hondo con carne, verduras y frijoles" className="absolute inset-0 size-full object-cover" />
+      <img src={asset("img/comida.webp")} width={1000} height={750} loading="lazy" alt="Plato hondo con carne, verduras y frijoles" className="absolute inset-0 size-full object-cover" />
       <div data-in className="absolute inset-x-4 bottom-4 rounded-[24px] bg-black/75 p-6 backdrop-blur-lg sm:inset-x-auto sm:bottom-10 sm:left-10 sm:w-[370px]">
         <p className="lp-title num text-6xl">1.640</p>
         <p className="mb-6 text-white/80">de 2.200 kcal</p>

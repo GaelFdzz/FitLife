@@ -1,3 +1,4 @@
+import { asset } from "../../lib/asset"
 import { Bell, Globe, Timer, Trophy, Utensils } from "lucide-react"
 
 const small = "glow flex min-h-40 flex-col justify-between gap-5 p-5"
@@ -28,7 +29,7 @@ export default function FeaturePanel() {
         </div>
 
         <div data-tile className="relative order-first min-h-[420px] overflow-hidden rounded-[22px] lg:order-none">
-          <img data-brand-photo src="/img/sala.webp" width={1200} height={800} loading="lazy" alt="Sala de pesas con discos y jaulas de sentadilla" className="absolute inset-0 size-full object-cover object-[20%_50%] brightness-125" />
+          <img data-brand-photo src={asset("img/sala.webp")} width={1200} height={800} loading="lazy" alt="Sala de pesas con discos y jaulas de sentadilla" className="absolute inset-0 size-full object-cover object-[20%_50%] brightness-125" />
           <span data-brand role="img" aria-label="FitLife" className="brand-mask absolute inset-[17%_22%]" />
         </div>
 

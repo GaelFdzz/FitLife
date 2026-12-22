@@ -1,3 +1,4 @@
+import { asset } from "../../lib/asset"
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowLeft, ArrowRight, Plus } from "lucide-react"
@@ -63,7 +64,7 @@ export default function Zones() {
           {zones.map((z, i) => (
             <article key={z.tag} data-zone data-active={i === active || undefined}
               className="zone lp-dark relative flex w-[min(78vw,350px)] flex-none flex-col justify-between overflow-hidden rounded-[26px] p-5">
-              <img src={`/img/${z.img}.webp`} width={1000} height={667} loading="lazy" draggable={false} alt="" className="absolute inset-0 size-full object-cover" style={{ objectPosition: z.pos }} />
+              <img src={asset(`img/${z.img}.webp`)} width={1000} height={667} loading="lazy" draggable={false} alt="" className="absolute inset-0 size-full object-cover" style={{ objectPosition: z.pos }} />
               <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black/90 via-black/25 to-transparent" />
               <div className="relative flex items-center justify-between">
                 <span className="lp-tag bg-white text-floor">{z.tag}</span>
