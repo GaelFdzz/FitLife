@@ -1,520 +1,212 @@
-import { useEffect, useState } from "react"
-import { User, Activity, Settings, Trophy, Target, Save, Camera, Mail, Phone, MapPin } from "lucide-react"
-import { toast } from "react-toastify";
-import { getCurrentUser, supabase } from "../lib/supabaseClient";
+import { useEffect, useRef, useState } from "react"
+import { Pencil } from "lucide-react"
+import { toast } from "react-toastify"
+import { getCurrentUser, supabase } from "../lib/supabaseClient"
+import { Count, Field, Loading, PageHeader, Segmented, Toggle, formatNumber } from "../components/ui"
+import { gsap, reducedMotion, useGSAP } from "../lib/motion"
 
-function PersonalInfo({ user, onUpdate }: { user: any; onUpdate: (data: any) => void }) {
-    const [formData, setFormData] = useState(user)
-    const [isEditing, setIsEditing] = useState(false)
+type Tab = "personal" | "fitness" | "preferences"
+type Value = string | number
 
-    const handleSubmit = (e: React.FormEvent) => {
-        e.preventDefault()
-        onUpdate(formData)
-        setIsEditing(false)
-    }
+interface PersonalData { name: string; email: string; age: Value; location: string; phone: string; gender: string; avatar: string }
+interface FitnessData { weight: Value; height: Value; goal: string; activityLevel: string; targetWeight: Value; bodyFat: Value }
+
+type Input<T> = { key: keyof T & string; label: string; type?: string; step?: string; options?: [string, string][]; autoComplete?: string; locked?: boolean }
+
+const goalOptions: [string, string][] = [["weight-loss", "Pérdida de peso"], ["muscle-gain", "Ganancia muscular"], ["maintenance", "Mantenimiento"], ["endurance", "Resistencia"]]
+const activityOptions: [string, string][] = [["sedentary", "Sedentario"], ["light", "Ligero"], ["moderate", "Moderado"], ["active", "Activo"], ["very-active", "Muy activo"]]
+
+const personalInputs: Input<PersonalData>[] = [
+    { key: "name", label: "Nombre completo", autoComplete: "name" },
+    { key: "email", label: "Correo electrónico", type: "email", autoComplete: "email", locked: true },
+    { key: "phone", label: "Teléfono", type: "tel", autoComplete: "tel" },
+    { key: "age", label: "Edad", type: "number" },
+    { key: "location", label: "Ubicación" },
+    { key: "gender", label: "Género", options: [["male", "Masculino"], ["female", "Femenino"], ["other", "Otro"]] },
+]
+const fitnessInputs: Input<FitnessData>[] = [
+    { key: "weight", label: "Peso actual (kg)", type: "number", step: "0.1" },
+    { key: "targetWeight", label: "Peso objetivo (kg)", type: "number", step: "0.1" },
+    { key: "height", label: "Altura (cm)", type: "number", step: "any" },
+    { key: "bodyFat", label: "Grasa corporal (%)", type: "number", step: "0.1" },
+    { key: "goal", label: "Objetivo principal", options: goalOptions },
+    { key: "activityLevel", label: "Nivel de actividad", options: activityOptions },
+]
+
+/** Formulario que se lee hasta que pulsas Editar. */
+function EditableForm<T extends { [K in keyof T]: Value }>({ title, data, inputs, onSave }: {
+    title: string; data: T; inputs: Input<T>[]; onSave: (d: T) => Promise<boolean>
+}) {
+    const [form, setForm] = useState(data)
+    const [editing, setEditing] = useState(false)
+    const [saving, setSaving] = useState(false)
+    const ref = useRef<HTMLFormElement>(null)
+    useGSAP(() => {
+        if (editing && !reducedMotion()) gsap.from("[data-actions]", { y: 14, autoAlpha: 0, duration: 0.3 })
+    }, { dependencies: [editing], scope: ref })
 
     return (
-        <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6">
-            <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-semibold text-white">Información Personal</h2>
-                {!isEditing && (
-                    <button
-                        onClick={() => setIsEditing(true)}
-                        className="text-sm text-[#1DB954] hover:text-[#1DB954]/80 transition-colors"
-                    >
-                        Editar
-                    </button>
-                )}
+        <form ref={ref} className="panel" onSubmit={async e => {
+            e.preventDefault()
+            setSaving(true)
+            if (await onSave(form)) setEditing(false)
+            setSaving(false)
+        }}>
+            <div className="mb-5 flex min-h-[46px] items-center justify-between gap-4">
+                <h2 className="text-xl font-bold">{title}</h2>
+                {!editing && <button type="button" className="btn btn-soft" onClick={() => setEditing(true)}><Pencil /> Editar</button>}
             </div>
-
-            <form onSubmit={handleSubmit} className="space-y-6">
-                {/* Avatar */}
-                <div className="flex items-center gap-6">
-                    <div className="relative">
-                        <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#1DB954] to-[#1DB954] flex items-center justify-center text-3xl font-bold text-[#0A0A0A]">
-                            {formData.name.charAt(0)}
-                        </div>
-                        {isEditing && (
-                            <button
-                                type="button"
-                                className="absolute bottom-0 right-0 bg-[#1DB954] rounded-full p-2 hover:bg-[#1DB954]/80 transition-colors"
-                            >
-                                <Camera className="h-4 w-4 text-[#0A0A0A]" />
-                            </button>
+            <div className="grid gap-4 sm:grid-cols-2">
+                {inputs.map(i => (
+                    <Field key={i.key} label={i.label}>
+                        {i.options ? (
+                            <select className="field" disabled={!editing} value={String(form[i.key])} onChange={e => setForm({ ...form, [i.key]: e.target.value })}>
+                                <option value="">Sin definir</option>
+                                {i.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                            </select>
+                        ) : (
+                            <input className="field" type={i.type ?? "text"} step={i.step} autoComplete={i.autoComplete} disabled={!editing || i.locked} value={form[i.key]} placeholder={editing ? "" : "Sin definir"}
+                                onChange={e => setForm({ ...form, [i.key]: i.type === "number" && e.target.value !== "" ? parseFloat(e.target.value) : e.target.value })} />
                         )}
-                    </div>
-                    <div>
-                        <h3 className="text-xl font-semibold text-white">{formData.name}</h3>
-                        <p className="text-sm text-gray-400">{formData.email}</p>
-                    </div>
+                    </Field>
+                ))}
+            </div>
+            {editing && (
+                <div data-actions className="mt-6 flex flex-wrap gap-3">
+                    <button type="submit" disabled={saving} className="btn btn-go">{saving ? "Guardando…" : "Guardar cambios"}</button>
+                    <button type="button" className="btn btn-soft" onClick={() => { setForm(data); setEditing(false) }}>Cancelar</button>
                 </div>
-
-                {/* Form Fields */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Nombre completo
-                        </label>
-                        <input
-                            type="text"
-                            value={formData.name}
-                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                            disabled={!isEditing}
-                            className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Correo electrónico
-                        </label>
-                        <div className="relative">
-                            <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                            <input
-                                type="email"
-                                value={formData.email}
-                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                disabled={!isEditing}
-                                className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg pl-10 pr-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                            />
-                        </div>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Teléfono
-                        </label>
-                        <div className="relative">
-                            <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                            <input
-                                type="tel"
-                                value={formData.phone}
-                                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                                disabled={!isEditing}
-                                className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg pl-10 pr-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                            />
-                        </div>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Edad
-                        </label>
-                        <input
-                            type="number"
-                            value={formData.age}
-                            onChange={(e) => setFormData({ ...formData, age: parseInt(e.target.value) })}
-                            disabled={!isEditing}
-                            className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Ubicación
-                        </label>
-                        <div className="relative">
-                            <MapPin className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                            <input
-                                type="text"
-                                value={formData.location}
-                                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                                disabled={!isEditing}
-                                className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg pl-10 pr-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                            />
-                        </div>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Género
-                        </label>
-                        <select
-                            value={formData.gender}
-                            onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                            disabled={!isEditing}
-                            className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                        >
-                            <option value="male">Masculino</option>
-                            <option value="female">Femenino</option>
-                            <option value="other">Otro</option>
-                        </select>
-                    </div>
-                </div>
-
-                {isEditing && (
-                    <div className="flex gap-3 pt-4">
-                        <button
-                            type="submit"
-                            className="flex items-center gap-2 bg-gradient-to-r from-[#1DB954] to-[#10B981] text-[#0A0A0A] px-6 py-2 rounded-lg font-medium hover:opacity-90 transition-opacity"
-                        >
-                            <Save className="h-4 w-4" />
-                            Guardar cambios
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setFormData(user)
-                                setIsEditing(false)
-                            }}
-                            className="bg-[#2D2D2D] text-white px-6 py-2 rounded-lg font-medium hover:bg-[#3D3D3D] transition-colors"
-                        >
-                            Cancelar
-                        </button>
-                    </div>
-                )}
-            </form>
-        </div>
+            )}
+        </form>
     )
 }
 
-function FitnessMetrics({ metrics, onUpdate }: { metrics: any; onUpdate: (data: any) => void }) {
-    const [formData, setFormData] = useState(metrics)
-    const [isEditing, setIsEditing] = useState(false)
-
-    const handleSubmit = (e: React.FormEvent) => {
-        e.preventDefault()
-        onUpdate(formData)
-        setIsEditing(false)
+// Datos sin columna en la tabla profiles: se guardan en este dispositivo
+const localKey = (userId: string) => `fitlife-profile-${userId}`
+const readLocal = (userId: string) => {
+    try {
+        return JSON.parse(localStorage.getItem(localKey(userId)) ?? "{}")
+    } catch {
+        return {}
     }
+}
+const saveLocal = (userId: string, data: object) =>
+    localStorage.setItem(localKey(userId), JSON.stringify({ ...readLocal(userId), ...data }))
 
-    const bmi = (formData.weight / ((formData.height / 100) ** 2)).toFixed(1)
+const saveProfile = async (columns: object, local: object) => {
+    const user = await getCurrentUser()
+    if (!user) return false
+    const { data, error } = await supabase.from("profiles").update(columns).eq("id", user.id).select()
+    if (error || !data?.length) {
+        console.error("Error guardando el perfil:", error)
+        toast.error("No se pudo guardar. Inténtalo de nuevo.", { autoClose: 5000 })
+        return false
+    }
+    saveLocal(user.id, local)
+    return true
+}
+const orNull = (v: Value) => (v === "" ? null : v)
 
+const BMI_MIN = 15
+const BMI_MAX = 40
+const bmiZones = [
+    { to: 18.5, label: "Bajo peso", color: "var(--color-line)" },
+    { to: 25, label: "Peso normal", color: "var(--color-go)" },
+    { to: 30, label: "Sobrepeso", color: "var(--color-iron)" },
+    { to: BMI_MAX, label: "Obesidad", color: "var(--color-steel)" },
+]
+
+function Bmi({ weight, height }: { weight: Value; height: Value }) {
+    const marker = useRef<HTMLDivElement>(null)
+    const bmi = Number(weight) > 0 && Number(height) > 0 ? Number(weight) / (Number(height) / 100) ** 2 : null
+    const pos = bmi === null ? 0 : ((Math.min(Math.max(bmi, BMI_MIN), BMI_MAX) - BMI_MIN) / (BMI_MAX - BMI_MIN)) * 100
+    useGSAP(() => {
+        gsap.to(marker.current, { left: `${pos}%`, duration: reducedMotion() ? 0 : 1, ease: "back.out(1.4)" })
+    }, { dependencies: [pos] })
+    if (bmi === null) return <p className="text-dust">Añade tu peso y tu altura para calcular tu IMC.</p>
+    const zone = bmiZones.find(z => bmi < z.to) ?? bmiZones[3]
     return (
-        <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6">
-            <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-semibold text-white">Métricas de Fitness</h2>
-                {!isEditing && (
-                    <button
-                        onClick={() => setIsEditing(true)}
-                        className="text-sm text-[#1DB954] hover:text-[#1DB954]/80 transition-colors"
-                    >
-                        Editar
-                    </button>
-                )}
+        <section aria-label="Índice de masa corporal">
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+                <p className="stamp text-6xl"><Count value={bmi} decimals={1} /></p>
+                <p className="text-right"><span className="block text-dust">Índice de masa corporal</span><b>{zone.label}</b></p>
             </div>
-
-            {/* BMI Card */}
-            <div className="bg-gradient-to-br from-[#1DB954]/20 to-[#1DB954]/5 rounded-xl p-6 mb-6">
-                <div className="text-center">
-                    <p className="text-sm text-gray-400 mb-2">Índice de Masa Corporal (IMC)</p>
-                    <p className="text-4xl font-bold text-white mb-2">{bmi}</p>
-                    <span className="inline-block bg-[#1DB954] text-[#0A0A0A] px-3 py-1 rounded-full text-xs font-medium">
-                        Peso normal
-                    </span>
+            <div className="relative pt-3">
+                <div aria-hidden className="flex gap-1">
+                    {bmiZones.map((z, i) => <span key={z.label} className="h-4 rounded" style={{ background: z.color, flexGrow: z.to - (i ? bmiZones[i - 1].to : BMI_MIN), flexBasis: 0 }} />)}
                 </div>
+                <div ref={marker} aria-hidden className="absolute top-0 h-10 w-1.5 -translate-x-1/2 rounded-full bg-chalk" style={{ left: 0 }} />
             </div>
-
-            <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Peso actual (kg)
-                        </label>
-                        <input
-                            type="number"
-                            step="0.1"
-                            value={formData.weight}
-                            onChange={(e) => setFormData({ ...formData, weight: parseFloat(e.target.value) })}
-                            disabled={!isEditing}
-                            className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Altura (cm)
-                        </label>
-                        <input
-                            type="number"
-                            value={formData.height}
-                            onChange={(e) => setFormData({ ...formData, height: parseInt(e.target.value) })}
-                            disabled={!isEditing}
-                            className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Peso objetivo (kg)
-                        </label>
-                        <input
-                            type="number"
-                            step="0.1"
-                            value={formData.targetWeight}
-                            onChange={(e) => setFormData({ ...formData, targetWeight: parseFloat(e.target.value) })}
-                            disabled={!isEditing}
-                            className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Grasa corporal (%)
-                        </label>
-                        <input
-                            type="number"
-                            step="0.1"
-                            value={formData.bodyFat}
-                            onChange={(e) => setFormData({ ...formData, bodyFat: parseFloat(e.target.value) })}
-                            disabled={!isEditing}
-                            className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Objetivo principal
-                        </label>
-                        <select
-                            value={formData.goal}
-                            onChange={(e) => setFormData({ ...formData, goal: e.target.value })}
-                            disabled={!isEditing}
-                            className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                        >
-                            <option value="weight-loss">Pérdida de peso</option>
-                            <option value="muscle-gain">Ganancia muscular</option>
-                            <option value="maintenance">Mantenimiento</option>
-                            <option value="endurance">Resistencia</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Nivel de actividad
-                        </label>
-                        <select
-                            value={formData.activityLevel}
-                            onChange={(e) => setFormData({ ...formData, activityLevel: e.target.value })}
-                            disabled={!isEditing}
-                            className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none disabled:opacity-50"
-                        >
-                            <option value="sedentary">Sedentario</option>
-                            <option value="light">Ligero</option>
-                            <option value="moderate">Moderado</option>
-                            <option value="active">Activo</option>
-                            <option value="very-active">Muy activo</option>
-                        </select>
-                    </div>
-                </div>
-
-                {isEditing && (
-                    <div className="flex gap-3 pt-4">
-                        <button
-                            type="submit"
-                            className="flex items-center gap-2 bg-gradient-to-r from-[#1DB954] to-[#10B981] text-[#0A0A0A] px-6 py-2 rounded-lg font-medium hover:opacity-90 transition-opacity"
-                        >
-                            <Save className="h-4 w-4" />
-                            Guardar cambios
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setFormData(metrics)
-                                setIsEditing(false)
-                            }}
-                            className="bg-[#2D2D2D] text-white px-6 py-2 rounded-lg font-medium hover:bg-[#3D3D3D] transition-colors"
-                        >
-                            Cancelar
-                        </button>
-                    </div>
-                )}
-            </form>
-        </div>
+        </section>
     )
 }
 
-function Preferences({ preferences, onUpdate }: { preferences: any; onUpdate: (data: any) => void }) {
-    const [formData, setFormData] = useState(preferences)
+interface PreferencesData {
+    language: string
+    timezone: string
+    units: string
+    theme: string
+    notifications: Record<"workoutReminders" | "mealReminders" | "achievements" | "weeklyReports" | "marketing", boolean>
+    privacy: { profileVisibility: string; dataSharing: boolean; analytics: boolean }
+}
 
-    const handleNotificationChange = (key: string, value: boolean) => {
-        setFormData({
-            ...formData,
-            notifications: {
-                ...formData.notifications,
-                [key]: value
-            }
-        })
-    }
-
-    const handlePrivacyChange = (key: string, value: boolean | string) => {
-        setFormData({
-            ...formData,
-            privacy: {
-                ...formData.privacy,
-                [key]: value
-            }
-        })
-    }
-
-    const handleSave = () => {
-        onUpdate(formData)
-    }
-
+function Preferences({ preferences, onUpdate }: { preferences: PreferencesData; onUpdate: (data: PreferencesData) => void }) {
+    const [form, setForm] = useState(preferences)
+    const select = (key: "language" | "timezone" | "units" | "theme", label: string, options: [string, string][]) => (
+        <Field label={label}>
+            <select className="field" value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })}>
+                {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+        </Field>
+    )
+    const notify = (key: keyof PreferencesData["notifications"], label: string, hint: string) => (
+        <Toggle label={label} hint={hint} checked={form.notifications[key]} onChange={v => setForm({ ...form, notifications: { ...form.notifications, [key]: v } })} />
+    )
+    const privacy = (key: "dataSharing" | "analytics", label: string, hint: string) => (
+        <Toggle label={label} hint={hint} checked={form.privacy[key]} onChange={v => setForm({ ...form, privacy: { ...form.privacy, [key]: v } })} />
+    )
     return (
-        <div className="space-y-6">
-            {/* General Settings */}
-            <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6">
-                <h2 className="text-xl font-semibold text-white mb-6">Configuración General</h2>
-
-                <div className="space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-400 mb-2">
-                                Idioma
-                            </label>
-                            <select
-                                value={formData.language}
-                                onChange={(e) => setFormData({ ...formData, language: e.target.value })}
-                                className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none"
-                            >
-                                <option value="es">Español</option>
-                                <option value="en">English</option>
-                                <option value="pt">Português</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-400 mb-2">
-                                Zona horaria
-                            </label>
-                            <select
-                                value={formData.timezone}
-                                onChange={(e) => setFormData({ ...formData, timezone: e.target.value })}
-                                className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none"
-                            >
-                                <option value="America/Mexico_City">Ciudad de México (GMT-6)</option>
-                                <option value="America/New_York">Nueva York (GMT-5)</option>
-                                <option value="Europe/Madrid">Madrid (GMT+1)</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-400 mb-2">
-                                Sistema de unidades
-                            </label>
-                            <select
-                                value={formData.units}
-                                onChange={(e) => setFormData({ ...formData, units: e.target.value })}
-                                className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none"
-                            >
-                                <option value="metric">Métrico (kg, cm)</option>
-                                <option value="imperial">Imperial (lb, in)</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-400 mb-2">
-                                Tema
-                            </label>
-                            <select
-                                value={formData.theme}
-                                onChange={(e) => setFormData({ ...formData, theme: e.target.value })}
-                                className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none"
-                            >
-                                <option value="dark">Oscuro</option>
-                                <option value="light">Claro</option>
-                                <option value="system">Sistema</option>
-                            </select>
-                        </div>
-                    </div>
+        <div className="panel space-y-9">
+            <section>
+                <h2 className="mb-4 text-xl font-bold">General</h2>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    {select("language", "Idioma", [["es", "Español"], ["en", "English"], ["pt", "Português"]])}
+                    {select("timezone", "Zona horaria", [["America/Mexico_City", "Ciudad de México (GMT-6)"], ["America/New_York", "Nueva York (GMT-5)"], ["Europe/Madrid", "Madrid (GMT+1)"]])}
+                    {select("units", "Unidades", [["metric", "Métrico (kg, cm)"], ["imperial", "Imperial (lb, in)"]])}
+                    {select("theme", "Tema", [["dark", "Oscuro"], ["light", "Claro"], ["system", "Sistema"]])}
                 </div>
-            </div>
-
-            {/* Notifications */}
-            <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6">
-                <h2 className="text-xl font-semibold text-white mb-6">Notificaciones</h2>
-
-                <div className="space-y-4">
-                    {[
-                        { key: 'workoutReminders', label: 'Recordatorios de entrenamiento', description: 'Recibe alertas cuando sea hora de entrenar' },
-                        { key: 'mealReminders', label: 'Recordatorios de comidas', description: 'Notificaciones para registrar tus comidas' },
-                        { key: 'achievements', label: 'Logros y medallas', description: 'Celebra tus logros con notificaciones' },
-                        { key: 'weeklyReports', label: 'Reportes semanales', description: 'Resumen de tu progreso cada semana' },
-                        { key: 'marketing', label: 'Noticias y promociones', description: 'Recibe actualizaciones sobre nuevas funciones' },
-                    ].map((item) => (
-                        <div key={item.key} className="flex items-center justify-between py-3 border-b border-[#2D2D2D] last:border-0">
-                            <div>
-                                <p className="text-sm font-medium text-white">{item.label}</p>
-                                <p className="text-xs text-gray-400">{item.description}</p>
-                            </div>
-                            <label className="relative inline-flex items-center cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={formData.notifications[item.key as keyof typeof formData.notifications]}
-                                    onChange={(e) => handleNotificationChange(item.key, e.target.checked)}
-                                    className="sr-only peer"
-                                />
-                                <div className="w-11 h-6 bg-[#2D2D2D] rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-[#1DB954] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
-                            </label>
-                        </div>
-                    ))}
-                </div>
-            </div>
-
-            {/* Privacy */}
-            <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6">
-                <h2 className="text-xl font-semibold text-white mb-6">Privacidad</h2>
-
-                <div className="space-y-6">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-2">
-                            Visibilidad del perfil
-                        </label>
-                        <select
-                            value={formData.privacy.profileVisibility}
-                            onChange={(e) => handlePrivacyChange('profileVisibility', e.target.value)}
-                            className="w-full bg-[#2D2D2D] border border-[#404040] rounded-lg px-4 py-2 text-white focus:border-[#1DB954] focus:outline-none"
-                        >
-                            <option value="public">Público</option>
+            </section>
+            <section>
+                <h2 className="mb-1 text-xl font-bold">Avisos</h2>
+                {notify("workoutReminders", "Entrenamientos", "Cuando sea hora de entrenar")}
+                {notify("mealReminders", "Comidas", "Para registrar lo que comes")}
+                {notify("achievements", "Logros", "Cuando consigas uno nuevo")}
+                {notify("weeklyReports", "Resumen semanal", "Tu progreso de cada semana")}
+                {notify("marketing", "Novedades de FitLife", "Funciones nuevas y promociones")}
+            </section>
+            <section>
+                <h2 className="mb-1 text-xl font-bold">Privacidad</h2>
+                {privacy("dataSharing", "Compartir con entrenadores", "Pueden ver tu progreso")}
+                {privacy("analytics", "Datos de uso anónimos", "Nos ayudan a mejorar la app")}
+                <div className="pt-3 sm:max-w-[300px]">
+                    <Field label="Quién ve mi perfil">
+                        <select className="field" value={form.privacy.profileVisibility} onChange={e => setForm({ ...form, privacy: { ...form.privacy, profileVisibility: e.target.value } })}>
+                            <option value="public">Todos</option>
                             <option value="friends">Solo amigos</option>
-                            <option value="private">Privado</option>
+                            <option value="private">Solo yo</option>
                         </select>
-                    </div>
-
-                    <div className="space-y-4">
-                        {[
-                            { key: 'dataSharing', label: 'Compartir datos con entrenadores', description: 'Permite que los entrenadores vean tu progreso' },
-                            { key: 'analytics', label: 'Análisis de uso', description: 'Ayúdanos a mejorar compartiendo datos anónimos' },
-                        ].map((item) => (
-                            <div key={item.key} className="flex items-center justify-between py-3 border-b border-[#2D2D2D] last:border-0">
-                                <div>
-                                    <p className="text-sm font-medium text-white">{item.label}</p>
-                                    <p className="text-xs text-gray-400">{item.description}</p>
-                                </div>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={formData.privacy[item.key as keyof typeof formData.privacy] as boolean}
-                                        onChange={(e) => handlePrivacyChange(item.key, e.target.checked)}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-11 h-6 bg-[#2D2D2D] rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-[#1DB954] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
-                                </label>
-                            </div>
-                        ))}
-                    </div>
+                    </Field>
                 </div>
-            </div>
-
-            {/* Save Button */}
-            <div className="flex justify-end">
-                <button
-                    onClick={handleSave}
-                    className="flex items-center gap-2 bg-gradient-to-r from-[#1DB954] to-[#10B981] text-[#0A0A0A] px-6 py-3 rounded-lg font-medium hover:opacity-90 transition-opacity"
-                >
-                    <Save className="h-4 w-4" />
-                    Guardar preferencias
-                </button>
-            </div>
+            </section>
+            <button className="btn btn-go" onClick={() => onUpdate(form)}>Guardar preferencias</button>
         </div>
     )
 }
 
 export default function Profile() {
-    const [activeTab, setActiveTab] = useState("personal")
-    const [userData, setUserData] = useState<any>(null)
-    const [fitnessData, setFitnessData] = useState<any>(null)
+    const [activeTab, setActiveTab] = useState<Tab>("personal")
+    const [userData, setUserData] = useState<PersonalData | null>(null)
+    const [fitnessData, setFitnessData] = useState<FitnessData | null>(null)
     const [preferencesData, setPreferencesData] = useState({
         language: "es",
         timezone: "America/Mexico_City",
@@ -554,148 +246,90 @@ export default function Profile() {
                 setLoading(false)
                 return
             }
+            const local = readLocal(user.id)
+            if (local.preferences) setPreferencesData(local.preferences)
             setUserData({
                 name: data.full_name || "",
                 email: user.email || "",
                 age: data.age || "",
-                location: "",
-                phone: "",
-                gender: "",
+                location: local.location ?? "",
+                phone: local.phone ?? "",
+                gender: local.gender ?? "",
                 avatar: data.avatar_url || "",
             })
             setFitnessData({
                 weight: data.weight_kg || "",
                 height: data.height_cm || "",
                 goal: data.goal || "",
-                activityLevel: "",
-                targetWeight: "",
-                bodyFat: "",
+                activityLevel: local.activityLevel ?? "",
+                targetWeight: local.targetWeight ?? "",
+                bodyFat: local.bodyFat ?? "",
             })
             setLoading(false)
         }
         fetchProfile()
     }, [])
 
-    const handleUpdatePersonalInfo = (data: any) => {
+    const handleUpdatePersonalInfo = async (data: PersonalData) => {
+        const { location, phone, gender } = data
+        if (!(await saveProfile({ full_name: data.name, age: orNull(data.age) }, { location, phone, gender }))) return false
         setUserData(data)
-        toast.success("Información personal actualizada.", { autoClose: 3000 })
+        toast.success("Datos personales guardados", { autoClose: 3000 })
+        return true
     }
 
-    const handleUpdateFitnessMetrics = (data: any) => {
+    const handleUpdateFitnessMetrics = async (data: FitnessData) => {
+        const { activityLevel, targetWeight, bodyFat } = data
+        const columns = { weight_kg: orNull(data.weight), height_cm: orNull(data.height), goal: data.goal || null }
+        if (!(await saveProfile(columns, { activityLevel, targetWeight, bodyFat }))) return false
         setFitnessData(data)
-        toast.success("Métricas de fitness actualizadas.", { autoClose: 3000 })
+        toast.success("Medidas guardadas", { autoClose: 3000 })
+        return true
     }
 
-    const handleUpdatePreferences = (data: any) => {
+    const handleUpdatePreferences = async (data: typeof preferencesData) => {
+        const user = await getCurrentUser()
+        if (!user) return
+        saveLocal(user.id, { preferences: data })
         setPreferencesData(data)
-        toast.success("Preferencias actualizadas.", { autoClose: 3000 })
+        toast.success("Preferencias guardadas en este dispositivo", { autoClose: 3000 })
     }
 
-    if (loading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center">
-                <span className="text-white text-lg">Cargando perfil...</span>
-            </div>
-        )
-    }
+    if (loading) return <Loading label="Cargando tu perfil" />
+
+    const goal = goalOptions.find(([v]) => v === fitnessData?.goal)?.[1] ?? fitnessData?.goal
+    const summary = [
+        ["Objetivo", goal || "Sin definir"],
+        ["Peso", fitnessData?.weight ? `${formatNumber(Number(fitnessData.weight), 1)} kg` : "Sin definir"],
+        ["Altura", fitnessData?.height ? `${formatNumber(Number(fitnessData.height))} cm` : "Sin definir"],
+    ]
 
     return (
-        <div className="min-h-screen p-6">
-            <div className="mx-auto space-y-6">
-                <div className="space-y-2">
-                    <h1 className="text-3xl font-bold text-white">Mi Perfil</h1>
-                    <p className="text-gray-400">Gestiona tu información personal, métricas y preferencias.</p>
-                </div>
-
-                <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6">
-                    <h2 className="text-lg font-semibold text-white mb-4">Resumen del Perfil</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div className="flex items-center gap-3">
-                            <div className="bg-[#1DB954]/10 rounded-full p-2">
-                                <User className="h-4 w-4 text-[#1DB954]" />
-                            </div>
-                            <div>
-                                <p className="text-sm font-medium text-white">Miembro desde</p>
-                                <p className="text-xs text-gray-400"></p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <div className="bg-[#1DB954]/10 rounded-full p-2">
-                                <Activity className="h-4 w-4 text-[#1DB954]" />
-                            </div>
-                            <div>
-                                <p className="text-sm font-medium text-white">Nivel de actividad</p>
-                                <span className="inline-block bg-[#2D2D2D] text-gray-300 px-2 py-0.5 rounded text-xs">{fitnessData?.activityLevel || "No definido"}</span>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <div className="bg-[#1DB954]/10 rounded-full p-2">
-                                <Target className="h-4 w-4 text-[#1DB954]" />
-                            </div>
-                            <div>
-                                <p className="text-sm font-medium text-white">Objetivo principal</p>
-                                <span className="inline-block bg-[#2D2D2D] text-gray-300 px-2 py-0.5 rounded text-xs">{fitnessData?.goal || "No definido"}</span>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <div className="bg-[#1DB954]/10 rounded-full p-2">
-                                <Trophy className="h-4 w-4 text-[#1DB954]" />
-                            </div>
-                            <div>
-                                <p className="text-sm font-medium text-white">Logros desbloqueados</p>
-                                <p className="text-xs text-gray-400">12 logros</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="space-y-6">
-                    <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-xl p-1 inline-flex gap-1">
-                        <button
-                            onClick={() => setActiveTab("personal")}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${activeTab === "personal"
-                                ? "bg-[#1DB954] text-[#0A0A0A]"
-                                : "text-gray-400 hover:text-white"
-                                }`}
-                        >
-                            <User className="h-4 w-4" />
-                            Personal
-                        </button>
-                        <button
-                            onClick={() => setActiveTab("fitness")}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${activeTab === "fitness"
-                                ? "bg-[#1DB954] text-[#0A0A0A]"
-                                : "text-gray-400 hover:text-white"
-                                }`}
-                        >
-                            <Activity className="h-4 w-4" />
-                            Fitness
-                        </button>
-                        <button
-                            onClick={() => setActiveTab("preferences")}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${activeTab === "preferences"
-                                ? "bg-[#1DB954] text-[#0A0A0A]"
-                                : "text-gray-400 hover:text-white"
-                                }`}
-                        >
-                            <Settings className="h-4 w-4" />
-                            Preferencias
-                        </button>
-                    </div>
-
-                    {activeTab === "personal" && userData && (
-                        <PersonalInfo user={userData} onUpdate={handleUpdatePersonalInfo} />
-                    )}
-
-                    {activeTab === "fitness" && fitnessData && (
-                        <FitnessMetrics metrics={fitnessData} onUpdate={handleUpdateFitnessMetrics} />
-                    )}
-
-                    {activeTab === "preferences" && (
-                        <Preferences preferences={preferencesData} onUpdate={handleUpdatePreferences} />
-                    )}
-                </div>
+        <div className="space-y-9">
+            <div className="flex flex-wrap items-center gap-x-7 gap-y-5">
+                <span aria-hidden className="stamp relative grid size-28 flex-none place-items-center rounded-full bg-go text-5xl text-floor">
+                    <span className="absolute inset-[7%] rounded-full border-2 border-current opacity-25" />
+                    {userData?.name?.charAt(0).toUpperCase() || "?"}
+                </span>
+                <div className="min-w-0 flex-1"><PageHeader title={userData?.name || "Mi perfil"} lead={userData?.email} /></div>
             </div>
+
+            <dl className="flex flex-wrap gap-x-12 gap-y-5">
+                {summary.map(([k, v]) => <div key={k}><dt className="text-dust">{k}</dt><dd className="num text-xl font-bold">{v}</dd></div>)}
+            </dl>
+
+            <Segmented label="Sección del perfil" value={activeTab} onChange={setActiveTab}
+                options={[{ value: "personal", label: "Personal" }, { value: "fitness", label: "Medidas" }, { value: "preferences", label: "Preferencias" }]} />
+
+            {activeTab !== "preferences" && !userData && <p className="text-dust">No pudimos cargar tus datos. Recarga la página para intentarlo de nuevo.</p>}
+            {activeTab === "personal" && userData && <EditableForm title="Datos personales" data={userData} inputs={personalInputs} onSave={handleUpdatePersonalInfo} />}
+            {activeTab === "fitness" && fitnessData && (
+                <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_340px]">
+                    <EditableForm title="Medidas y objetivo" data={fitnessData} inputs={fitnessInputs} onSave={handleUpdateFitnessMetrics} />
+                    <Bmi weight={fitnessData.weight} height={fitnessData.height} />
+                </div>
+            )}
+            {activeTab === "preferences" && <Preferences preferences={preferencesData} onUpdate={handleUpdatePreferences} />}
         </div>
     )
 }

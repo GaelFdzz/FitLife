@@ -1,150 +1,77 @@
-import { useState } from "react"
-import { Dumbbell, Mail, Lock, Eye, EyeOff } from "lucide-react"
+import { useRef, useState } from "react"
+import { Eye, EyeOff } from "lucide-react"
 import { signIn } from "../lib/supabaseClient"
 import { Link, useNavigate } from "react-router-dom"
 import { toast } from "react-toastify"
+import { DemoAccess } from "../components/DemoButton"
+import AuthShell from "../components/AuthShell"
+import { Field } from "../components/ui"
+import { gsap, reducedMotion } from "../lib/motion"
 
 export default function LoginPage() {
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  })
+  const [formData, setFormData] = useState({ email: "", password: "" })
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
   const navigate = useNavigate()
 
-  const handleSubmit = async (e: any) => {
+  const fail = (message: string) => {
+    setError(message)
+    if (!reducedMotion()) gsap.fromTo(form.current, { x: 0 }, { keyframes: { x: [0, -9, 8, -5, 3, 0] }, duration: 0.4, clearProps: "transform" })
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
     setError("")
     try {
       const { data, error: supabaseError } = await signIn(formData.email, formData.password)
       if (supabaseError) {
-        toast.error("Credenciales incorrectas. Intenta de nuevo.", { autoClose: 5000 })
+        fail(supabaseError.message.includes("Invalid login")
+          ? "El correo o la contraseña no coinciden. Revísalos e inténtalo de nuevo."
+          : "No pudimos iniciar sesión. Comprueba tu conexión e inténtalo de nuevo.")
         console.error("Error de Supabase durante el inicio de sesión:", supabaseError)
       } else if (data.user) {
-        toast.success("¡Bienvenido de nuevo!", { autoClose: 3500 })
+        toast.success("Sesión iniciada", { autoClose: 3500 })
         navigate("/dashboard")
       }
-    } catch (err: any) {
-      setError("Error inesperado: " + err.message)
+    } catch (err) {
+      fail("No pudimos iniciar sesión. Comprueba tu conexión e inténtalo de nuevo.")
       console.error("Error general en el inicio de sesión:", err)
     } finally {
       setLoading(false)
     }
   }
 
-  const handleChange = (e: any) => {
-    setFormData((prev) => ({
-      ...prev,
-      [e.target.name]: e.target.value,
-    }))
-  }
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) =>
+    setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }))
+
+  const slots = [
+    { id: "email", label: "1", on: /\S+@\S+\.\S+/.test(formData.email) },
+    { id: "password", label: "2", on: formData.password.length >= 6 },
+  ]
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] flex items-center justify-center py-12 px-4">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div
-            className="bg-[#1DB954] rounded-full p-4 w-fit mx-auto mb-4"
-            style={{ boxShadow: "0 0 20px rgba(29, 185, 84, 0.3)" }}
-          >
-            <Dumbbell size={32} color="#0A0A0A" />
-          </div>
-          <h1 className="text-4xl font-bold text-white mb-2">FitLife</h1>
-          <p className="text-[#A3A3A3]">Tu sistema integral de bienestar</p>
+    <AuthShell title="Vuelve a la barra" lead="Inicia sesión para seguir con tu plan." slots={slots}
+      barLabel={`${slots.filter(s => s.on).length} de 2 datos completos`}>
+      <form ref={form} className="space-y-5" onSubmit={handleSubmit}>
+        {error && <p role="alert" className="rounded-[10px] bg-red/15 px-4 py-3 text-[#ffb3a8]">{error}</p>}
+        <Field label="Correo electrónico">
+          <input className="field" type="email" name="email" autoComplete="email" required value={formData.email} onChange={handleChange} placeholder="tu@correo.com" />
+        </Field>
+        <div className="relative">
+          <Field label="Contraseña">
+            <input className="field pr-14" type={showPassword ? "text" : "password"} name="password" autoComplete="current-password" required value={formData.password} onChange={handleChange} />
+          </Field>
+          <button type="button" className="icon-btn absolute right-0.5 bottom-0.5" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}>
+            {showPassword ? <EyeOff /> : <Eye />}
+          </button>
         </div>
-
-        <div className="bg-[#0A0A0A] border border-[#2D2D2D] rounded-2xl p-8">
-          <div className="text-center mb-6">
-            <h2 className="text-2xl font-bold text-white mb-2">Iniciar Sesión</h2>
-            <p className="text-[#A3A3A3] text-sm">Ingresa tus credenciales para acceder a tu cuenta</p>
-          </div>
-
-          {error && (
-            <div className="bg-red-500/10 border border-red-500/50 text-red-400 px-4 py-3 rounded-lg mb-6">
-              {error}
-            </div>
-          )}
-
-          <form className="space-y-5" onSubmit={handleSubmit}>
-            <div>
-              <label className="block text-sm font-medium text-white mb-2">
-                Correo Electrónico
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Mail size={18} className="text-[#666]" />
-                </div>
-                <input
-                  type="email"
-                  name="email"
-                  required
-                  value={formData.email}
-                  onChange={handleChange}
-                  placeholder="tu@email.com"
-                  className="w-full bg-[#0A0A0A] text-white placeholder-[#666] pl-10 pr-4 py-3 border border-[#2D2D2D] rounded-lg focus:ring-2 focus:ring-[#1DB954] focus:border-[#1DB954] outline-none transition-colors"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-white mb-2">
-                Contraseña
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Lock size={18} className="text-[#666]" />
-                </div>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  name="password"
-                  required
-                  value={formData.password}
-                  onChange={handleChange}
-                  placeholder="••••••••••"
-                  className="w-full bg-[#0A0A0A] text-white placeholder-[#666] pl-10 pr-12 py-3 border border-[#2D2D2D] rounded-lg focus:ring-2 focus:ring-[#1DB954] focus:border-[#1DB954] outline-none transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                >
-                  {showPassword ? (
-                    <EyeOff size={18} className="text-[#666] hover:text-[#A3A3A3] transition-colors" />
-                  ) : (
-                    <Eye size={18} className="text-[#666] hover:text-[#A3A3A3] transition-colors" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <div className="text-left">
-              <a href="#" className="text-sm text-[#1DB954] hover:text-[#1ed760] transition-colors">
-                ¿Olvidaste tu contraseña?
-              </a>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-[#1DB954] hover:bg-[#1ed760] disabled:bg-[#666] disabled:cursor-not-allowed text-[#0A0A0A] font-semibold py-3 px-4 rounded-lg transition-colors duration-200"
-            >
-              {loading ? "Iniciando sesión..." : "Iniciar Sesión"}
-            </button>
-
-            <div className="text-center pt-2">
-              <p className="text-[#A3A3A3] text-sm">
-                ¿No tiene una cuenta?{" "}
-                <Link to="/register" className="text-[#1DB954] hover:text-[#1ed760] font-medium transition-colors">
-                  Regístrate aquí
-                </Link>
-              </p>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
+        <button type="submit" disabled={loading} className="btn btn-go w-full">{loading ? "Iniciando sesión…" : "Iniciar sesión"}</button>
+        <p className="text-dust">¿No tienes cuenta? <Link to="/register" className="link">Crea una gratis</Link></p>
+      </form>
+      <DemoAccess />
+    </AuthShell>
   )
 }

@@ -1,18 +1,10 @@
-import { useState, useEffect } from "react"
-import { useParams, useNavigate } from "react-router-dom"
+import FitoPose, { FitoState } from "../components/FitoPose"
+import { useState, useEffect, useRef } from "react"
+import { Link, useParams, useNavigate } from "react-router-dom"
+import { Play, Pause, Check, ChevronLeft, Minus, Plus } from "lucide-react"
+import { toast } from "react-toastify"
 import {
-    Play,
-    Pause,
-    CheckCircle2,
-    XCircle,
-    Timer,
-    Dumbbell,
-    TrendingUp,
-    ChevronLeft,
-    Save
-} from "lucide-react"
-import {
-    supabase,
+    getExerciseLogs, supabase,
     getExercisesByPlan,
     startWorkoutSession,
     getActiveWorkoutSession,
@@ -20,6 +12,32 @@ import {
     completeWorkoutSession,
     cancelWorkoutSession
 } from "../lib/supabaseClient"
+import { Barbell, Confirm, Field, Level, Loading } from "../components/ui"
+import { DoneMark } from "../components/SessionRow"
+import { gsap, reducedMotion, useGSAP } from "../lib/motion"
+
+/** Número grande con − y + para tocar entre series. */
+function Stepper({ label, value, step, goal, disabled, onChange }: {
+    label: string; value: number; step: number; goal: number; disabled?: boolean; onChange: (n: number) => void
+}) {
+    const input = useRef<HTMLInputElement>(null)
+    const bump = (dir: 1 | -1) => {
+        onChange(Math.max(0, value + dir * step))
+        if (!reducedMotion()) gsap.fromTo(input.current, { y: -7 * dir }, { y: 0, duration: 0.3, ease: "back.out(3)", overwrite: true })
+    }
+    return (
+        <div role="group" aria-label={label} className="rounded-[14px] bg-mat-2 p-3">
+            <p className="flex justify-between gap-2 px-1 text-sm"><span className="font-semibold">{label}</span><span className="num text-dust">meta {goal}</span></p>
+            <div className="mt-1 flex items-center">
+                <button type="button" className="icon-btn hover:bg-line" disabled={disabled} onClick={() => bump(-1)} aria-label={`Restar ${label.toLowerCase()}`}><Minus /></button>
+                <input ref={input} type="number" inputMode="decimal" min={0} step={step} aria-label={label} disabled={disabled} value={value || ""} placeholder="0"
+                    onChange={e => onChange(parseFloat(e.target.value) || 0)}
+                    className="stamp num w-full min-w-0 [appearance:textfield] rounded-lg bg-transparent py-1 text-center text-4xl [&::-webkit-inner-spin-button]:appearance-none" />
+                <button type="button" className="icon-btn hover:bg-line" disabled={disabled} onClick={() => bump(1)} aria-label={`Sumar ${label.toLowerCase()}`}><Plus /></button>
+            </div>
+        </div>
+    )
+}
 
 interface Exercise {
     id: string
@@ -59,15 +77,25 @@ export default function WorkoutSession() {
     const [exercises, setExercises] = useState<PlanExercise[]>([])
     const [sessionId, setSessionId] = useState<string>("")
     const [loading, setLoading] = useState(true)
+    const [failed, setFailed] = useState(false)
+    const [finished, setFinished] = useState(false)
     const [currentExerciseIndex, setCurrentExerciseIndex] = useState(0)
     const [sessionStartTime, setSessionStartTime] = useState<Date>(new Date())
     const [elapsedTime, setElapsedTime] = useState(0)
     const [isTimerRunning, setIsTimerRunning] = useState(true)
 
+    const [confirming, setConfirming] = useState<"finish" | "cancel" | null>(null)
+    const card = useRef<HTMLDivElement>(null)
+    const startedFor = useRef<string | null>(null)
+    const [saving, setSaving] = useState(false)
+    const busy = useRef(false)
+
     const [exerciseLogs, setExerciseLogs] = useState<Record<string, ExerciseLog>>({})
 
     useEffect(() => {
-        if (planId) {
+        // React monta dos veces en desarrollo: sin esto se crearían dos sesiones
+        if (planId && startedFor.current !== planId) {
+            startedFor.current = planId
             initializeSession()
         }
     }, [planId])
@@ -89,6 +117,7 @@ export default function WorkoutSession() {
     const initializeSession = async () => {
         try {
             setLoading(true)
+            setFailed(false)
             const { data: { user } } = await supabase.auth.getUser()
             if (!user) {
                 navigate('/login')
@@ -112,24 +141,31 @@ export default function WorkoutSession() {
             const planExercises = await getExercisesByPlan(planId!)
             setExercises(planExercises)
 
+            // Al retomar una sesión, recupera lo que ya se había completado
+            const previous = activeSession
+                ? (await getExerciseLogs(user.id, undefined, planId!)).filter(l => new Date(l.date_completed) >= new Date(activeSession.date_started))
+                : []
+
             // Inicializar logs de ejercicios
             const initialLogs: Record<string, ExerciseLog> = {}
             planExercises.forEach((ex) => {
+                const done = previous.find(l => l.exercise_id === ex.exercise_id)
                 initialLogs[ex.exercise_id] = {
                     exerciseId: ex.exercise_id,
-                    setsCompleted: ex.sets || 0,
-                    repsCompleted: ex.reps || 0,
-                    durationMinutes: ex.duration_minutes || 0,
-                    weightKg: ex.weight_kg || 0,
-                    notes: "",
-                    completed: false
+                    setsCompleted: done?.sets_completed ?? ex.sets ?? 0,
+                    repsCompleted: done?.reps_completed ?? ex.reps ?? 0,
+                    durationMinutes: done?.duration_minutes_completed ?? ex.duration_minutes ?? 0,
+                    weightKg: done?.weight_kg_used ?? ex.weight_kg ?? 0,
+                    notes: done?.notes ?? "",
+                    completed: !!done
                 }
             })
             setExerciseLogs(initialLogs)
+            setCurrentExerciseIndex(Math.max(0, planExercises.findIndex(ex => !initialLogs[ex.exercise_id].completed)))
 
         } catch (err) {
             console.error("Error inicializando sesión:", err)
-            alert("Error al cargar la sesión de entrenamiento")
+            setFailed(true)
         } finally {
             setLoading(false)
         }
@@ -153,6 +189,9 @@ export default function WorkoutSession() {
     }
 
     const handleCompleteExercise = async (exerciseId: string) => {
+        if (busy.current) return
+        busy.current = true
+        setSaving(true)
         try {
             const { data: { user } } = await supabase.auth.getUser()
             if (!user) return
@@ -186,325 +225,175 @@ export default function WorkoutSession() {
 
         } catch (err) {
             console.error("Error completando ejercicio:", err)
-            alert("Error al registrar el ejercicio")
+            toast.error("No se pudo guardar el ejercicio. Inténtalo de nuevo.")
+        } finally {
+            busy.current = false
+            setSaving(false)
         }
     }
 
-    const handleFinishSession = async () => {
-        const completedCount = Object.values(exerciseLogs).filter(log => log.completed).length
-        const totalCount = exercises.length
+    const toggleTimer = () => {
+        // Al reanudar, el tiempo en pausa no cuenta
+        if (!isTimerRunning) setSessionStartTime(new Date(Date.now() - elapsedTime * 1000))
+        setIsTimerRunning(!isTimerRunning)
+    }
 
-        if (completedCount === 0) {
-            alert("Debes completar al menos un ejercicio antes de finalizar la sesión")
+    const askFinish = () => {
+        if (!Object.values(exerciseLogs).some(log => log.completed)) {
+            toast.info("Completa al menos un ejercicio antes de terminar la sesión.")
             return
         }
+        setConfirming("finish")
+    }
 
-        const confirmFinish = window.confirm(
-            `Has completado ${completedCount} de ${totalCount} ejercicios. ¿Deseas finalizar la sesión?`
-        )
-
-        if (!confirmFinish) return
-
+    const handleFinishSession = async () => {
         try {
             setIsTimerRunning(false)
             await completeWorkoutSession(sessionId, planId!)
-            alert("¡Sesión completada exitosamente!")
-            navigate('/dashboard/exercise-plans')
+            setFinished(true)
+            window.scrollTo(0, 0)
         } catch (err) {
             console.error("Error finalizando sesión:", err)
-            alert("Error al finalizar la sesión")
+            toast.error("No se pudo guardar la sesión. Inténtalo de nuevo.")
         }
     }
 
     const handleCancelSession = async () => {
-        const confirmCancel = window.confirm(
-            "¿Estás seguro de que deseas cancelar esta sesión? Se perderá tu progreso."
-        )
-
-        if (!confirmCancel) return
-
         try {
             setIsTimerRunning(false)
             await cancelWorkoutSession(sessionId)
             navigate('/dashboard/exercise-plans')
         } catch (err) {
             console.error("Error cancelando sesión:", err)
-            alert("Error al cancelar la sesión")
+            toast.error("No se pudo cancelar la sesión. Inténtalo de nuevo.")
         }
     }
 
-    if (loading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center">
-                <div className="text-white text-lg">Cargando sesión...</div>
-            </div>
-        )
-    }
+    useGSAP(() => {
+        if (reducedMotion() || !card.current) return
+        gsap.fromTo(card.current, { x: 36, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.4, clearProps: "all" })
+    }, { dependencies: [currentExerciseIndex, loading] })
 
-    if (exercises.length === 0) {
-        return (
-            <div className="min-h-screen p-6">
-                <div className="max-w-4xl mx-auto">
-                    <button
-                        onClick={() => navigate('/dashboard/exercise-plans')}
-                        className="flex items-center gap-2 text-gray-400 hover:text-white mb-6"
-                    >
-                        <ChevronLeft className="h-5 w-5" />
-                        Volver a planes
-                    </button>
-                    <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-lg p-8 text-center">
-                        <p className="text-gray-400 text-lg">No hay ejercicios en este plan</p>
-                    </div>
-                </div>
-            </div>
-        )
-    }
+    if (loading) return <Loading label="Preparando la sesión" />
 
-    const currentExercise = exercises[currentExerciseIndex]
-    const completedCount = Object.values(exerciseLogs).filter(log => log.completed).length
-    const progress = (completedCount / exercises.length) * 100
+    const toPlans = <button onClick={() => navigate("/dashboard/exercise-plans")} className="btn btn-soft"><ChevronLeft /> Volver a planes</button>
+
+    if (failed) return (
+        <FitoState as="h1" pose="confundido" title="No pudimos cargar la sesión" action={<>{toPlans}<button onClick={initializeSession} className="btn btn-go">Reintentar</button></>}>
+            Comprueba tu conexión e inténtalo de nuevo.
+        </FitoState>
+    )
+
+    if (exercises.length === 0) return (
+        <FitoState as="h1" pose="senalando" title="Este plan no tiene ejercicios" action={toPlans}>
+            Crea un plan nuevo y elige los ejercicios al armarlo.
+        </FitoState>
+    )
+
+    const current = exercises[currentExerciseIndex]
+    const log = exerciseLogs[current.exercise_id]
+    const completedCount = Object.values(exerciseLogs).filter(l => l.completed).length
+    const allDone = completedCount === exercises.length
+
+    if (finished) return (
+        <div role="status">
+            <FitoState as="h1" pose="celebrando" title={allDone ? "¡Sesión completa!" : "¡Sesión guardada!"}
+                action={<><Link to="/dashboard/progress" className="btn btn-soft">Ver mi progreso</Link><Link to="/dashboard/exercise-plans" className="btn btn-go">Volver a planes</Link></>}>
+                <p>Un disco más en tu barra.</p>
+                <dl className="mt-6 flex justify-center gap-8 whitespace-nowrap text-chalk sm:gap-10">
+                    <div className="flex flex-col-reverse"><dt className="text-base text-dust">Tiempo</dt><dd className="stamp num text-3xl sm:text-4xl">{formatTime(elapsedTime)}</dd></div>
+                    <div className="flex flex-col-reverse"><dt className="text-base text-dust">Ejercicios</dt><dd className="stamp num text-3xl sm:text-4xl">{completedCount} de {exercises.length}</dd></div>
+                </dl>
+            </FitoState>
+        </div>
+    )
+
+    const set = (field: keyof ExerciseLog) => (value: number | string) => handleLogChange(current.exercise_id, field, value)
 
     return (
-        <div className="min-h-screen p-6 bg-[#0A0A0A]">
-            <div className="max-w-6xl mx-auto space-y-6">
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                    <button
-                        onClick={() => navigate('/dashboard/exercise-plans')}
-                        className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors"
-                    >
-                        <ChevronLeft className="h-5 w-5" />
-                        Volver
+        <div className="space-y-8">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <button onClick={() => navigate("/dashboard/exercise-plans")} className="btn btn-soft"><ChevronLeft /> Planes</button>
+                <div className="flex items-center gap-2">
+                    <button className="icon-btn" onClick={toggleTimer} aria-label={isTimerRunning ? "Pausar cronómetro" : "Reanudar cronómetro"}>
+                        {isTimerRunning ? <Pause /> : <Play />}
                     </button>
+                    <span className={`stamp num text-3xl transition-colors ${isTimerRunning ? "" : "text-dust"}`} role="timer">{formatTime(elapsedTime)}</span>
+                </div>
+            </div>
 
-                    <div className="flex items-center gap-4">
-                        <div className="flex items-center gap-2 bg-[#1A1A1A] px-4 py-2 rounded-lg border border-[#2D2D2D]">
-                            <Timer className="h-5 w-5 text-[#1DB954]" />
-                            <span className="text-white font-mono text-lg">{formatTime(elapsedTime)}</span>
-                            <button
-                                onClick={() => setIsTimerRunning(!isTimerRunning)}
-                                className="ml-2 text-[#1DB954] hover:text-[#1ed760]"
-                            >
-                                {isTimerRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                            </button>
-                        </div>
+            <section className="-mx-4 sm:-mx-6 lg:mx-0">
+                <Barbell height={180} label={`${completedCount} de ${exercises.length} ejercicios completados`}
+                    slots={exercises.map((ex, i) => ({ id: ex.id, label: String(i + 1), on: !!exerciseLogs[ex.exercise_id]?.completed, title: ex.exercises.name }))} />
+            </section>
+
+            {!isTimerRunning && (
+                <section aria-label="Sesión en pausa" className="panel flex flex-wrap items-center gap-x-8 gap-y-4">
+                    <FitoPose pose="descansando" className="w-28 sm:w-36" />
+                    <div className="min-w-48 flex-1"><h2 className="stamp text-3xl">En pausa</h2><p className="mt-2 text-lg text-dust">Toma agua y respira. El cronómetro te espera.</p></div>
+                    <button onClick={toggleTimer} className="btn btn-go"><Play /> Reanudar</button>
+                </section>
+            )}
+
+            <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+                <div ref={card} className="panel">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <p className="num text-dust">Ejercicio {currentExerciseIndex + 1} de {exercises.length}</p>
+                        <Level level={current.exercises.difficulty} />
                     </div>
+                    <h1 className="stamp mt-2 text-[clamp(1.9rem,4.4vw,3.2rem)]">{current.exercises.name}</h1>
+                    {current.exercises.muscle_group && <p className="mt-2 font-semibold text-go-hi">{current.exercises.muscle_group}</p>}
+                    {current.exercises.description && <p className="mt-3 max-w-prose text-dust">{current.exercises.description}</p>}
+                    {current.exercises.instructions && (
+                        <details className="mt-4 max-w-prose"><summary className="font-semibold">Cómo se hace</summary><p className="mt-2 text-dust">{current.exercises.instructions}</p></details>
+                    )}
+
+                    <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                        {!!current.sets && <Stepper label="Series" step={1} goal={current.sets} value={log?.setsCompleted ?? 0} disabled={log?.completed} onChange={set("setsCompleted")} />}
+                        {!!current.reps && <Stepper label="Repeticiones" step={1} goal={current.reps} value={log?.repsCompleted ?? 0} disabled={log?.completed} onChange={set("repsCompleted")} />}
+                        {!!current.duration_minutes && <Stepper label="Minutos" step={1} goal={current.duration_minutes} value={log?.durationMinutes ?? 0} disabled={log?.completed} onChange={set("durationMinutes")} />}
+                        {!!current.weight_kg && <Stepper label="Peso (kg)" step={0.5} goal={current.weight_kg} value={log?.weightKg ?? 0} disabled={log?.completed} onChange={set("weightKg")} />}
+                    </div>
+
+                    <div className="mt-5">
+                        <Field label="Notas (opcional)">
+                            <textarea className="field" rows={2} value={log?.notes || ""} onChange={e => set("notes")(e.target.value)} placeholder="Cómo te sentiste, qué cambiar la próxima vez" disabled={log?.completed} />
+                        </Field>
+                    </div>
+
+                    {log?.completed
+                        ? <p className="mt-6 flex min-h-14 items-center gap-2 text-lg font-bold text-go-hi"><Check /> Ejercicio completado</p>
+                        : <button disabled={saving} onClick={() => handleCompleteExercise(current.exercise_id)} className="btn btn-go mt-6 min-h-14 w-full text-lg"><Check /> Completar ejercicio</button>}
                 </div>
 
-                {/* Progress Bar */}
-                <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-lg p-6">
-                    <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                            <TrendingUp className="h-5 w-5 text-[#1DB954]" />
-                            <span className="text-white font-medium">Progreso de la sesión</span>
-                        </div>
-                        <span className="text-sm text-gray-400">
-                            {completedCount}/{exercises.length} ejercicios
-                        </span>
-                    </div>
-                    <div className="w-full bg-[#2D2D2D] rounded-full h-3">
-                        <div
-                            className="bg-gradient-to-r from-[#1DB954] to-[#1ed760] h-3 rounded-full transition-all duration-500"
-                            style={{ width: `${progress}%` }}
-                        />
-                    </div>
-                    <div className="text-xs text-gray-500 mt-2">{Math.round(progress)}% completado</div>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* Lista de ejercicios */}
-                    <div className="lg:col-span-1 bg-[#1A1A1A] border border-[#2D2D2D] rounded-lg p-6">
-                        <h3 className="text-white font-semibold mb-4 flex items-center gap-2">
-                            <Dumbbell className="h-5 w-5 text-[#1DB954]" />
-                            Ejercicios
-                        </h3>
-                        <div className="space-y-2">
-                            {exercises.map((ex, index) => {
-                                const isCompleted = exerciseLogs[ex.exercise_id]?.completed
-                                const isCurrent = index === currentExerciseIndex
-
-                                return (
-                                    <button
-                                        key={ex.id}
-                                        onClick={() => setCurrentExerciseIndex(index)}
-                                        className={`w-full text-left p-3 rounded-lg transition-all ${isCurrent
-                                                ? 'bg-[#1DB954]/10 border border-[#1DB954]'
-                                                : isCompleted
-                                                    ? 'bg-[#2D2D2D] border border-[#3D3D3D]'
-                                                    : 'bg-[#1A1A1A] border border-[#2D2D2D] hover:bg-[#2D2D2D]'
-                                            }`}
-                                    >
-                                        <div className="flex items-center gap-3">
-                                            {isCompleted ? (
-                                                <CheckCircle2 className="h-5 w-5 text-[#1DB954]" />
-                                            ) : (
-                                                <div className="h-5 w-5 rounded-full border-2 border-gray-600" />
-                                            )}
-                                            <div className="flex-1">
-                                                <p className={`text-sm font-medium ${isCompleted ? 'text-gray-400 line-through' : 'text-white'}`}>
-                                                    {ex.exercises.name}
-                                                </p>
-                                                {ex.sets && ex.reps && (
-                                                    <p className="text-xs text-gray-500">
-                                                        {ex.sets}x{ex.reps}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </div>
+                <div>
+                    <ol>
+                        {exercises.map((ex, i) => {
+                            const isDone = !!exerciseLogs[ex.exercise_id]?.completed
+                            const isCurrent = i === currentExerciseIndex
+                            return (
+                                <li key={ex.id}>
+                                    <button data-press onClick={() => setCurrentExerciseIndex(i)} aria-current={isCurrent ? "step" : undefined}
+                                        className={`flex min-h-14 w-full items-center gap-3 rounded-[12px] px-3 py-2 text-left transition-colors ${isCurrent ? "bg-mat-2" : "hover:bg-mat"}`}>
+                                        <DoneMark done={isDone} />
+                                        <span className={`flex-1 font-semibold ${isDone ? "text-dust" : ""}`}>{ex.exercises.name}{isDone && <span className="sr-only"> (completado)</span>}</span>
+                                        {!!ex.sets && !!ex.reps && <span className="num text-sm text-dust">{ex.sets} × {ex.reps}</span>}
                                     </button>
-                                )
-                            })}
-                        </div>
-                    </div>
-
-                    {/* Ejercicio actual */}
-                    <div className="lg:col-span-2 space-y-6">
-                        <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-lg p-6">
-                            <div className="flex items-center justify-between mb-4">
-                                <div>
-                                    <span className="text-[#1DB954] text-sm font-medium">
-                                        Ejercicio {currentExerciseIndex + 1} de {exercises.length}
-                                    </span>
-                                    <h2 className="text-2xl font-bold text-white mt-1">
-                                        {currentExercise.exercises.name}
-                                    </h2>
-                                </div>
-                                {exerciseLogs[currentExercise.exercise_id]?.completed && (
-                                    <CheckCircle2 className="h-8 w-8 text-[#1DB954]" />
-                                )}
-                            </div>
-
-                            {currentExercise.exercises.muscle_group && (
-                                <div className="mb-4">
-                                    <span className="inline-block px-3 py-1 bg-[#1DB954]/10 text-[#1DB954] text-sm rounded-full">
-                                        {currentExercise.exercises.muscle_group}
-                                    </span>
-                                </div>
-                            )}
-
-                            {currentExercise.exercises.description && (
-                                <p className="text-gray-400 mb-4">{currentExercise.exercises.description}</p>
-                            )}
-
-                            {currentExercise.exercises.instructions && (
-                                <div className="bg-[#2D2D2D] p-4 rounded-lg mb-6">
-                                    <h4 className="text-white font-medium mb-2">Instrucciones:</h4>
-                                    <p className="text-gray-400 text-sm">{currentExercise.exercises.instructions}</p>
-                                </div>
-                            )}
-
-                            {/* Inputs para registrar */}
-                            <div className="grid grid-cols-2 gap-4 mb-6">
-                                {currentExercise.sets && (
-                                    <div>
-                                        <label className="text-sm text-gray-400 mb-2 block">Series</label>
-                                        <input
-                                            type="number"
-                                            value={exerciseLogs[currentExercise.exercise_id]?.setsCompleted || ''}
-                                            onChange={(e) => handleLogChange(currentExercise.exercise_id, 'setsCompleted', parseInt(e.target.value) || 0)}
-                                            className="w-full p-3 rounded-lg bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                                            placeholder={`Meta: ${currentExercise.sets}`}
-                                            disabled={exerciseLogs[currentExercise.exercise_id]?.completed}
-                                        />
-                                    </div>
-                                )}
-
-                                {currentExercise.reps && (
-                                    <div>
-                                        <label className="text-sm text-gray-400 mb-2 block">Repeticiones</label>
-                                        <input
-                                            type="number"
-                                            value={exerciseLogs[currentExercise.exercise_id]?.repsCompleted || ''}
-                                            onChange={(e) => handleLogChange(currentExercise.exercise_id, 'repsCompleted', parseInt(e.target.value) || 0)}
-                                            className="w-full p-3 rounded-lg bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                                            placeholder={`Meta: ${currentExercise.reps}`}
-                                            disabled={exerciseLogs[currentExercise.exercise_id]?.completed}
-                                        />
-                                    </div>
-                                )}
-
-                                {currentExercise.duration_minutes && (
-                                    <div>
-                                        <label className="text-sm text-gray-400 mb-2 block">Duración (min)</label>
-                                        <input
-                                            type="number"
-                                            value={exerciseLogs[currentExercise.exercise_id]?.durationMinutes || ''}
-                                            onChange={(e) => handleLogChange(currentExercise.exercise_id, 'durationMinutes', parseInt(e.target.value) || 0)}
-                                            className="w-full p-3 rounded-lg bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                                            placeholder={`Meta: ${currentExercise.duration_minutes}`}
-                                            disabled={exerciseLogs[currentExercise.exercise_id]?.completed}
-                                        />
-                                    </div>
-                                )}
-
-                                {currentExercise.weight_kg && (
-                                    <div>
-                                        <label className="text-sm text-gray-400 mb-2 block">Peso (kg)</label>
-                                        <input
-                                            type="number"
-                                            step="0.5"
-                                            value={exerciseLogs[currentExercise.exercise_id]?.weightKg || ''}
-                                            onChange={(e) => handleLogChange(currentExercise.exercise_id, 'weightKg', parseFloat(e.target.value) || 0)}
-                                            className="w-full p-3 rounded-lg bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                                            placeholder={`Sugerido: ${currentExercise.weight_kg}`}
-                                            disabled={exerciseLogs[currentExercise.exercise_id]?.completed}
-                                        />
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* Notas */}
-                            <div className="mb-6">
-                                <label className="text-sm text-gray-400 mb-2 block">Notas (opcional)</label>
-                                <textarea
-                                    value={exerciseLogs[currentExercise.exercise_id]?.notes || ''}
-                                    onChange={(e) => handleLogChange(currentExercise.exercise_id, 'notes', e.target.value)}
-                                    className="w-full p-3 rounded-lg bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none resize-none"
-                                    rows={3}
-                                    placeholder="Cómo te sentiste, dificultades, etc..."
-                                    disabled={exerciseLogs[currentExercise.exercise_id]?.completed}
-                                />
-                            </div>
-
-                            {/* Botones de acción */}
-                            <div className="flex gap-3">
-                                {!exerciseLogs[currentExercise.exercise_id]?.completed ? (
-                                    <button
-                                        onClick={() => handleCompleteExercise(currentExercise.exercise_id)}
-                                        className="flex-1 bg-[#1DB954] text-black px-6 py-3 rounded-lg font-medium hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
-                                    >
-                                        <CheckCircle2 className="h-5 w-5" />
-                                        Completar Ejercicio
-                                    </button>
-                                ) : (
-                                    <div className="flex-1 bg-[#1DB954]/10 border border-[#1DB954] text-[#1DB954] px-6 py-3 rounded-lg font-medium flex items-center justify-center gap-2">
-                                        <CheckCircle2 className="h-5 w-5" />
-                                        Ejercicio Completado
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Botones de sesión */}
-                        <div className="flex gap-3">
-                            <button
-                                onClick={handleCancelSession}
-                                className="flex-1 bg-[#2D2D2D] text-white px-6 py-3 rounded-lg font-medium hover:bg-[#3D3D3D] transition-colors flex items-center justify-center gap-2 border border-red-500/20"
-                            >
-                                <XCircle className="h-5 w-5 text-red-400" />
-                                Cancelar Sesión
-                            </button>
-                            <button
-                                onClick={handleFinishSession}
-                                className="flex-1 bg-[#1DB954] text-black px-6 py-3 rounded-lg font-medium hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
-                            >
-                                <Save className="h-5 w-5" />
-                                Finalizar Sesión
-                            </button>
-                        </div>
+                                </li>
+                            )
+                        })}
+                    </ol>
+                    <div className="mt-5 grid gap-2">
+                        <button onClick={askFinish} className={`btn ${allDone ? "btn-go" : "btn-soft"}`}>Terminar sesión</button>
+                        <button onClick={() => setConfirming("cancel")} className="btn btn-danger">Cancelar sesión</button>
                     </div>
                 </div>
             </div>
+
+            <Confirm open={confirming === "finish"} onClose={() => setConfirming(null)} title="Terminar sesión" action="Guardar sesión"
+                body={`Completaste ${completedCount} de ${exercises.length} ejercicios.`} onConfirm={handleFinishSession} />
+            <Confirm open={confirming === "cancel"} onClose={() => setConfirming(null)} danger title="Cancelar sesión" action="Cancelar sesión"
+                body="Esta sesión no contará en tu plan." onConfirm={handleCancelSession} />
         </div>
     )
 }

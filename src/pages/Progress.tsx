@@ -1,8 +1,10 @@
-import { useState } from "react"
-import { BarChart3, Calendar, Download, TrendingDown, Flame, Activity, ChevronDown } from "lucide-react"
-import { LineChart } from '@mui/x-charts/LineChart'
-import { BarChart } from '@mui/x-charts/BarChart'
-import { PieChart } from '@mui/x-charts/PieChart'
+import { useRef, useState } from "react"
+import { Download } from "lucide-react"
+import { LineChart } from "@mui/x-charts/LineChart"
+import { BarChart } from "@mui/x-charts/BarChart"
+import { ChartsReferenceLine } from "@mui/x-charts/ChartsReferenceLine"
+import { Count, PageHeader, Segmented, formatNumber } from "../components/ui"
+import { gsap, reducedMotion, useGSAP } from "../lib/motion"
 
 interface WeightData {
     date: string
@@ -39,594 +41,200 @@ interface BodyMeasurement {
     thighs: number
 }
 
-function WeightChart({ data }: { data: WeightData[] }) {
-    const dates = data.map(item => item.date)
-    const weights = data.map(item => item.weight)
-    const targets = data.map(item => item.target)
+/** Fecha corta de hace tantos días, para que los datos de ejemplo no envejezcan. */
+const ago = (days: number) => {
+    const d = new Date()
+    d.setDate(d.getDate() - days)
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`
+}
 
+const weightData: WeightData[] = [
+    { date: ago(49), weight: 78, target: 75 },
+    { date: ago(42), weight: 77.5, target: 75 },
+    { date: ago(35), weight: 77, target: 75 },
+    { date: ago(28), weight: 76.5, target: 75 },
+    { date: ago(21), weight: 76, target: 75 },
+    { date: ago(14), weight: 75.8, target: 75 },
+    { date: ago(7), weight: 75.5, target: 75 },
+    { date: ago(0), weight: 75.2, target: 75 },
+]
+
+const workoutData: WorkoutData[] = [
+    { week: "Sem 1", workouts: 4, duration: 240, calories: 1200 },
+    { week: "Sem 2", workouts: 5, duration: 300, calories: 1500 },
+    { week: "Sem 3", workouts: 3, duration: 180, calories: 900 },
+    { week: "Sem 4", workouts: 6, duration: 360, calories: 1800 },
+    { week: "Sem 5", workouts: 4, duration: 240, calories: 1200 },
+    { week: "Sem 6", workouts: 5, duration: 300, calories: 1500 },
+]
+
+const macroData: MacroData[] = [
+    { id: 0, label: "Proteínas", value: 120, color: "var(--color-go)" },
+    { id: 1, label: "Carbohidratos", value: 200, color: "var(--color-chalk)" },
+    { id: 2, label: "Grasas", value: 70, color: "var(--color-iron)" },
+]
+
+const calorieData: CalorieData[] = [
+    { date: "Lun", calories: 2100, target: 2200 },
+    { date: "Mar", calories: 2250, target: 2200 },
+    { date: "Mié", calories: 2180, target: 2200 },
+    { date: "Jue", calories: 2300, target: 2200 },
+    { date: "Vie", calories: 2150, target: 2200 },
+    { date: "Sáb", calories: 2400, target: 2200 },
+    { date: "Dom", calories: 2050, target: 2200 },
+]
+
+const bodyMeasurements: BodyMeasurement[] = [
+    { date: ago(45), chest: 100, waist: 85, hips: 95, arms: 35, thighs: 60 },
+    { date: ago(30), chest: 101, waist: 84, hips: 95, arms: 35.5, thighs: 60.5 },
+    { date: ago(15), chest: 102, waist: 83, hips: 94, arms: 36, thighs: 61 },
+    { date: ago(0), chest: 103, waist: 82, hips: 94, arms: 36.5, thighs: 61.5 },
+]
+
+const measures = [
+    { value: "chest", label: "Pecho" },
+    { value: "waist", label: "Cintura" },
+    { value: "hips", label: "Caderas" },
+    { value: "arms", label: "Brazos" },
+    { value: "thighs", label: "Muslos" },
+] as const
+type MeasureKey = (typeof measures)[number]["value"]
+
+const LIME = "#c4ff03" // --color-go; MUI necesita el valor
+const tick = { fill: "#a8a8a8", fontSize: 13, fontFamily: "Archivo Variable" }
+const chartSx = {
+    "& .MuiChartsAxis-line, & .MuiChartsAxis-tick": { stroke: "transparent" },
+    "& .MuiChartsGrid-line": { stroke: "#2c2c2c" },
+    "& .MuiLineElement-root": { strokeWidth: 4, strokeLinecap: "round" },
+    "& .MuiMarkElement-root": { strokeWidth: 3, fill: "#1a1a1a" },
+}
+const margin = { left: 0, right: 30, top: 16, bottom: 4 }
+
+function ChartPanel({ title, aside, children, className = "" }: { title: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
+    const ref = useRef<HTMLElement>(null)
+    // La gráfica se descubre de izquierda a derecha, en el sentido del tiempo
+    useGSAP(() => {
+        if (reducedMotion()) return
+        gsap.fromTo("[data-chart]", { clipPath: "inset(0 100% 0 0)" }, {
+            clipPath: "inset(0 0% 0 0)", duration: 1.1, ease: "power2.inOut", clearProps: "clipPath",
+            scrollTrigger: { trigger: ref.current, start: "top 85%", once: true },
+        })
+    }, { scope: ref })
     return (
-        <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6">
-            <div className="flex items-center justify-between mb-6">
-                <div>
-                    <h2 className="text-xl font-semibold text-white">Progreso de Peso</h2>
-                    <p className="text-gray-400 text-sm mt-1">Seguimiento vs objetivo</p>
-                </div>
-                <div className="flex items-center gap-2">
-                    <div className="bg-[#1DB954]/10 rounded-full p-2">
-                        <TrendingDown className="h-5 w-5 text-[#1DB954]" />
-                    </div>
-                </div>
-            </div>
-
-            <div className="h-80">
-                <LineChart
-                    width={800}
-                    height={300}
-                    series={[
-                        { data: weights, label: 'Peso Actual', color: '#1DB954', curve: 'linear' },
-                        { data: targets, label: 'Objetivo', color: '#A3A3A3', curve: 'linear' }
-                    ]}
-                    xAxis={[{
-                        scaleType: 'point',
-                        data: dates,
-                        tickLabelStyle: {
-                            fill: '#FFFFFF',
-                            fontSize: 12
-                        }
-                    }]}
-                    yAxis={[{
-                        tickLabelStyle: {
-                            fill: '#FFFFFF',
-                            fontSize: 12
-                        }
-                    }]}
-                    sx={{
-                        '& .MuiChartsLegend-label': {
-                            color: '#FFFFFF !important',
-                            fill: '#FFFFFF !important',
-                        },
-                        '& .MuiChartsLegend-series text': {
-                            fill: '#FFFFFF !important',
-                        },
-                        '& .MuiChartsLegend-root text': {
-                            fill: '#FFFFFF !important',
-                        },
-                        '& .MuiChartsGrid-line': {
-                            stroke: '#2D2D2D',
-                            strokeDasharray: '3 3'
-                        }
-                    }}
-                    margin={{ left: 50, right: 50, top: 50, bottom: 50 }}
-                    grid={{ vertical: true, horizontal: true }}
-                />
-            </div>
-        </div>
+        <section ref={ref} className={`panel min-w-0 ${className}`}>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold">{title}</h2>{aside}</div>
+            {children}
+        </section>
     )
 }
 
-function WorkoutChart({ data }: { data: WorkoutData[] }) {
-    const weeks = data.map(item => item.week)
-    const workouts = data.map(item => item.workouts)
-    const duration = data.map(item => item.duration)
+const kg = (v: number | null) => (v === null ? "" : `${formatNumber(v, 1)} kg`)
 
-    return (
-        <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6">
-            <div className="flex items-center justify-between mb-6">
-                <div>
-                    <h2 className="text-xl font-semibold text-white">Actividad de Entrenamientos</h2>
-                    <p className="text-gray-400 text-sm mt-1">Sesiones y duración por semana</p>
-                </div>
-                <div className="bg-[#1DB954]/10 rounded-full p-2">
-                    <Activity className="h-5 w-5 text-[#1DB954]" />
-                </div>
-            </div>
+export default function Progress() {
+    const [range, setRange] = useState<"30" | "90">("90")
+    const [activity, setActivity] = useState<"workouts" | "duration">("workouts")
+    const [measure, setMeasure] = useState<MeasureKey>("waist")
 
-            <div className="h-80">
-                <BarChart
-                    width={800}
-                    height={300}
-                    series={[
-                        {
-                            data: workouts,
-                            label: 'Entrenamientos',
-                            color: '#1DB954'
-                        },
-                        {
-                            data: duration.map(d => d / 10),
-                            label: 'Duración (x10 min)',
-                            color: '#0EA5E9'
-                        }
-                    ]}
-                    xAxis={[{
-                        scaleType: 'band',
-                        data: weeks,
-                        tickLabelStyle: {
-                            fill: '#A3A3A3',
-                            fontSize: 12
-                        }
-                    }]}
-                    yAxis={[{
-                        tickLabelStyle: {
-                            fill: '#A3A3A3',
-                            fontSize: 12
-                        }
-                    }]}
-                    sx={{
-                        '& .MuiChartsAxis-root .MuiChartsAxis-line': {
-                            stroke: '#2D2D2D'
-                        },
-                        '& .MuiChartsAxis-root .MuiChartsAxis-tick': {
-                            stroke: '#2D2D2D'
-                        },
-                        '& .MuiChartsGrid-line': {
-                            stroke: '#2D2D2D',
-                            strokeDasharray: '3 3'
-                        },
-                        '& .MuiChartsLegend-label': {
-                            color: '#FFFFFF !important',
-                            fill: '#FFFFFF !important',
-                        },
-                        '& .MuiChartsLegend-series text': {
-                            fill: '#FFFFFF !important',
-                        },
-                        '& .MuiChartsLegend-root text': {
-                            fill: '#FFFFFF !important',
-                        }
-                    }}
-                    margin={{ left: 50, right: 50, top: 50, bottom: 50 }}
-                    grid={{ vertical: true, horizontal: true }}
-                />
-            </div>
-        </div>
-    )
-}
+    const weights = range === "30" ? weightData.slice(-5) : weightData
+    const lost = weights[0].weight - weights[weights.length - 1].weight
+    const macroTotal = macroData.reduce((t, m) => t + m.value, 0)
+    const avgCalories = calorieData.reduce((t, d) => t + d.calories, 0) / calorieData.length
+    const selected = measures.find(m => m.value === measure)!
 
-// NutritionChart Component
-function NutritionChart({ macroData, calorieData }: { macroData: MacroData[]; calorieData: CalorieData[] }) {
-    const calorieDates = calorieData.map(item => item.date)
-    const calories = calorieData.map(item => item.calories)
-    const targets = calorieData.map(item => item.target)
-
-    return (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6">
-                <div className="flex items-center justify-between mb-6">
-                    <div>
-                        <h2 className="text-xl font-semibold text-white">Distribución de Macros</h2>
-                        <p className="text-gray-400 text-sm mt-1">Promedio semanal</p>
-                    </div>
-                </div>
-
-                <div className="h-64 flex items-center justify-center">
-                    <PieChart
-                        series={[
-                            {
-                                data: macroData,
-                                highlightScope: { fade: 'series' },
-                                innerRadius: 30,
-                                outerRadius: 100,
-                                paddingAngle: 2,
-                                cornerRadius: 5
-                            }
-                        ]}
-                        width={350}
-                        height={250}
-                        sx={{
-                            '& .MuiChartsLegend-label': {
-                                color: '#FFFFFF !important',
-                                fill: '#FFFFFF !important',
-                            },
-                            '& .MuiChartsLegend-series text': {
-                                fill: '#FFFFFF !important',
-                            },
-                            '& .MuiChartsLegend-root text': {
-                                fill: '#FFFFFF !important',
-                            }
-                        }}
-                        margin={{ right: 5 }}
-                    />
-                </div>
-
-                <div className="grid grid-cols-3 gap-4 mt-4">
-                    {macroData.map((macro, index) => (
-                        <div key={index} className="text-center">
-                            <div className="flex items-center justify-center gap-2 mb-1">
-                                <div
-                                    className="w-3 h-3 rounded-full"
-                                    style={{ backgroundColor: macro.color }}
-                                />
-                                <span className="text-sm text-gray-400">{macro.label}</span>
-                            </div>
-                            <p className="text-lg font-semibold text-white">{macro.value}g</p>
-                        </div>
-                    ))}
-                </div>
-            </div>
-
-            <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6">
-                <div className="flex items-center justify-between mb-6">
-                    <div>
-                        <h2 className="text-xl font-semibold text-white">Calorías Diarias</h2>
-                        <p className="text-gray-400 text-sm mt-1">Consumo vs objetivo</p>
-                    </div>
-                    <div className="bg-[#1DB954]/10 rounded-full p-2">
-                        <Flame className="h-5 w-5 text-[#1DB954]" />
-                    </div>
-                </div>
-
-                <div className="h-64">
-                    <BarChart
-                        width={400}
-                        height={250}
-                        series={[
-                            {
-                                data: calories,
-                                label: 'Consumidas',
-                                color: '#1DB954'
-                            }
-                        ]}
-                        xAxis={[{
-                            scaleType: 'band',
-                            data: calorieDates,
-                            tickLabelStyle: {
-                                fill: '#A3A3A3',
-                                fontSize: 12
-                            }
-                        }]}
-                        yAxis={[{
-                            tickLabelStyle: {
-                                fill: '#A3A3A3',
-                                fontSize: 12
-                            }
-                        }]}
-                        sx={{
-                            '& .MuiChartsAxis-root .MuiChartsAxis-line': {
-                                stroke: '#2D2D2D'
-                            },
-                            '& .MuiChartsAxis-root .MuiChartsAxis-tick': {
-                                stroke: '#2D2D2D'
-                            },
-                            '& .MuiChartsGrid-line': {
-                                stroke: '#2D2D2D',
-                                strokeDasharray: '3 3'
-                            },
-                            '& .MuiChartsLegend-label': {
-                                color: '#FFFFFF !important',
-                                fill: '#FFFFFF !important',
-                            },
-                            '& .MuiChartsLegend-series text': {
-                                fill: '#FFFFFF !important',
-                            },
-                            '& .MuiChartsLegend-root text': {
-                                fill: '#FFFFFF !important',
-                            }
-                        }}
-                        margin={{ left: 50, right: 50, top: 50, bottom: 50 }}
-                        grid={{ vertical: true, horizontal: true }}
-                    />
-
-                    <div className="relative -mt-64 h-64 pointer-events-none">
-                        <div
-                            className="absolute w-full border-t-2 border-dashed border-[#A3A3A3]"
-                            style={{
-                                top: `${100 - ((targets[0] - Math.min(...calories)) / (Math.max(...calories) - Math.min(...calories))) * 100}%`
-                            }}
-                        />
-                        <span
-                            className="absolute text-xs text-[#A3A3A3] bg-[#1A1A1A] px-2 right-0"
-                            style={{
-                                top: `${100 - ((targets[0] - Math.min(...calories)) / (Math.max(...calories) - Math.min(...calories))) * 100}%`
-                            }}
-                        >
-                            Objetivo: {targets[0]}
-                        </span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    )
-}
-
-function BodyMeasurements({ data }: { data: BodyMeasurement[] }) {
-    const [selectedMeasurement, setSelectedMeasurement] = useState<string>('waist')
-
-    const measurementOptions = [
-        { key: 'chest', label: 'Pecho', color: '#1DB954' },
-        { key: 'waist', label: 'Cintura', color: '#0EA5E9' },
-        { key: 'hips', label: 'Caderas', color: '#F59E0B' },
-        { key: 'arms', label: 'Brazos', color: '#EF4444' },
-        { key: 'thighs', label: 'Muslos', color: '#8B5CF6' },
-    ]
-
-    const selectedOption = measurementOptions.find(opt => opt.key === selectedMeasurement)
-    const dates = data.map(item => item.date)
-    const values = data.map(item => item[selectedMeasurement as keyof BodyMeasurement] as number)
-
-    return (
-        <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6">
-            <div className="flex items-center justify-between mb-6">
-                <div>
-                    <h2 className="text-xl font-semibold text-white">Medidas Corporales</h2>
-                    <p className="text-gray-400 text-sm mt-1">Evolución de tus medidas</p>
-                </div>
-
-                <div className="relative">
-                    <select
-                        value={selectedMeasurement}
-                        onChange={(e) => setSelectedMeasurement(e.target.value)}
-                        className="bg-[#2D2D2D] border border-[#404040] text-white rounded-lg px-4 py-2 pr-10 appearance-none focus:border-[#1DB954] focus:outline-none"
-                    >
-                        {measurementOptions.map((option) => (
-                            <option key={option.key} value={option.key}>
-                                {option.label}
-                            </option>
-                        ))}
-                    </select>
-                    <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
-                </div>
-            </div>
-
-            <div className="h-80">
-                <LineChart
-                    width={800}
-                    height={300}
-                    series={[
-                        {
-                            data: values,
-                            label: `${selectedOption?.label} (cm)`,
-                            color: selectedOption?.color || '#1DB954',
-                            curve: 'linear'
-                        }
-                    ]}
-                    xAxis={[{
-                        scaleType: 'point',
-                        data: dates,
-                        tickLabelStyle: {
-                            fill: '#A3A3A3',
-                            fontSize: 12
-                        }
-                    }]}
-                    yAxis={[{
-                        tickLabelStyle: {
-                            fill: '#A3A3A3',
-                            fontSize: 12
-                        }
-                    }]}
-                    sx={{
-                        '& .MuiChartsAxis-root .MuiChartsAxis-line': {
-                            stroke: '#2D2D2D'
-                        },
-                        '& .MuiChartsAxis-root .MuiChartsAxis-tick': {
-                            stroke: '#2D2D2D'
-                        },
-                        '& .MuiChartsGrid-line': {
-                            stroke: '#2D2D2D',
-                            strokeDasharray: '3 3'
-                        },
-                        '& .MuiChartsLegend-label': {
-                            color: '#FFFFFF !important',
-                            fill: '#FFFFFF !important',
-                        },
-                        '& .MuiChartsLegend-series text': {
-                            fill: '#FFFFFF !important',
-                        },
-                        '& .MuiChartsLegend-root text': {
-                            fill: '#FFFFFF !important',
-                        }
-                    }}
-                    margin={{ left: 50, right: 50, top: 50, bottom: 50 }}
-                    grid={{ vertical: true, horizontal: true }}
-                />
-            </div>
-
-            <div className="grid grid-cols-5 gap-4 mt-6">
-                {measurementOptions.map((option) => {
-                    const latestData = data[data.length - 1]
-                    const previousData = data[data.length - 2]
-                    const currentValue = latestData?.[option.key as keyof BodyMeasurement] as number
-                    const previousValue = previousData?.[option.key as keyof BodyMeasurement] as number
-                    const change = currentValue - previousValue
-
-                    return (
-                        <div
-                            key={option.key}
-                            className={`text-center p-3 rounded-lg border cursor-pointer transition-all ${selectedMeasurement === option.key
-                                ? 'border-[#1DB954] bg-[#1DB954]/10'
-                                : 'border-[#2D2D2D] hover:border-[#404040]'
-                                }`}
-                            onClick={() => setSelectedMeasurement(option.key)}
-                        >
-                            <div className="flex items-center justify-center gap-1 mb-1">
-                                <div
-                                    className="w-2 h-2 rounded-full"
-                                    style={{ backgroundColor: option.color }}
-                                />
-                                <span className="text-xs text-gray-400">{option.label}</span>
-                            </div>
-                            <p className="text-lg font-semibold text-white">{currentValue} cm</p>
-                            {change !== 0 && (
-                                <p className={`text-xs ${change > 0 ? 'text-red-400' : 'text-green-400'}`}>
-                                    {change > 0 ? '+' : ''}{change.toFixed(1)} cm
-                                </p>
-                            )}
-                        </div>
-                    )
-                })}
-            </div>
-        </div>
-    )
-}
-
-function StatCard({
-    title,
-    value,
-    subtitle,
-    badge,
-    icon: Icon
-}: {
-    title: string
-    value: string
-    subtitle: string
-    badge?: { text: string; variant?: 'success' | 'warning' | 'default' }
-    icon?: any
-}) {
-    const getBadgeStyles = (variant?: string) => {
-        switch (variant) {
-            case 'success':
-                return 'bg-[#1DB954] text-black'
-            case 'warning':
-                return 'bg-yellow-500 text-black'
-            default:
-                return 'bg-[#2D2D2D] text-gray-300'
-        }
+    const exportCsv = () => {
+        const rows = [["fecha", "peso_kg", "meta_kg"], ...weightData.map(d => [d.date, d.weight, d.target])]
+        const url = URL.createObjectURL(new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" }))
+        const a = document.createElement("a")
+        a.href = url
+        a.download = "fitlife-peso.csv"
+        a.click()
+        URL.revokeObjectURL(url)
     }
 
     return (
-        <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl p-6 hover:border-[#1DB954]/30 transition-all duration-300">
-            <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-medium text-gray-400">{title}</h3>
-                {badge ? (
-                    <span className={`px-2 py-1 rounded-lg text-xs font-medium ${getBadgeStyles(badge.variant)}`}>
-                        {badge.text}
-                    </span>
-                ) : (
-                    Icon && (
-                        <div className="bg-[#1DB954]/10 rounded-full p-2">
-                            <Icon className="h-4 w-4 text-[#1DB954]" />
-                        </div>
-                    )
-                )}
-            </div>
-            <div className="space-y-1">
-                <div className="text-2xl font-bold text-white">{value}</div>
-                <p className="text-xs text-gray-400">{subtitle}</p>
-            </div>
-        </div>
-    )
-}
+        <div className="space-y-10">
+            <PageHeader title="Progreso" lead="Peso, entrenamientos, comida y medidas en el tiempo.">
+                <button className="btn btn-soft" onClick={exportCsv}><Download /> Exportar peso</button>
+            </PageHeader>
 
-export default function Progress() {
-    const [timeRange, setTimeRange] = useState("30d")
-
-    const weightData: WeightData[] = [
-        { date: "01/01", weight: 78, target: 75 },
-        { date: "08/01", weight: 77.5, target: 75 },
-        { date: "15/01", weight: 77, target: 75 },
-        { date: "22/01", weight: 76.5, target: 75 },
-        { date: "29/01", weight: 76, target: 75 },
-        { date: "05/02", weight: 75.8, target: 75 },
-        { date: "12/02", weight: 75.5, target: 75 },
-        { date: "19/02", weight: 75.2, target: 75 },
-    ]
-
-    const workoutData: WorkoutData[] = [
-        { week: "Sem 1", workouts: 4, duration: 240, calories: 1200 },
-        { week: "Sem 2", workouts: 5, duration: 300, calories: 1500 },
-        { week: "Sem 3", workouts: 3, duration: 180, calories: 900 },
-        { week: "Sem 4", workouts: 6, duration: 360, calories: 1800 },
-        { week: "Sem 5", workouts: 4, duration: 240, calories: 1200 },
-        { week: "Sem 6", workouts: 5, duration: 300, calories: 1500 },
-    ]
-
-    const macroData: MacroData[] = [
-        { id: 0, label: "Proteínas", value: 120, color: "#EF4444" },
-        { id: 1, label: "Carbohidratos", value: 200, color: "#3B82F6" },
-        { id: 2, label: "Grasas", value: 70, color: "#F59E0B" },
-    ]
-
-    const calorieData: CalorieData[] = [
-        { date: "Lun", calories: 2100, target: 2200 },
-        { date: "Mar", calories: 2250, target: 2200 },
-        { date: "Mié", calories: 2180, target: 2200 },
-        { date: "Jue", calories: 2300, target: 2200 },
-        { date: "Vie", calories: 2150, target: 2200 },
-        { date: "Sáb", calories: 2400, target: 2200 },
-        { date: "Dom", calories: 2050, target: 2200 },
-    ]
-
-    const bodyMeasurements: BodyMeasurement[] = [
-        { date: "01/01", chest: 100, waist: 85, hips: 95, arms: 35, thighs: 60 },
-        { date: "15/01", chest: 101, waist: 84, hips: 95, arms: 35.5, thighs: 60.5 },
-        { date: "01/02", chest: 102, waist: 83, hips: 94, arms: 36, thighs: 61 },
-        { date: "15/02", chest: 103, waist: 82, hips: 94, arms: 36.5, thighs: 61.5 },
-    ]
-
-    const timeRangeOptions = [
-        { value: "7d", label: "7 días" },
-        { value: "30d", label: "30 días" },
-        { value: "90d", label: "90 días" },
-        { value: "1y", label: "1 año" },
-    ]
-
-    return (
-        <div className="min-h-screen p-6">
-            <div className="mx-auto space-y-8">
-                <div className="flex items-center justify-between">
-                    <div className="space-y-2">
-                        <h1 className="text-3xl font-bold text-white">Seguimiento de Progreso</h1>
-                        <p className="text-gray-400">
-                            Visualiza tu progreso con gráficos detallados y métricas clave.
-                        </p>
+            <section className="rounded-[20px] bg-mat p-6 sm:p-9">
+                <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+                    <div>
+                        <h2 className="font-semibold">Peso actual</h2>
+                        <p className="stamp text-[clamp(3.2rem,9vw,6.5rem)]"><Count value={75.2} decimals={1} /> <span className="text-[0.4em]">kg</span></p>
                     </div>
-                    <div className="flex items-center gap-3">
-                        <div className="relative">
-                            <select
-                                value={timeRange}
-                                onChange={(e) => setTimeRange(e.target.value)}
-                                className="bg-[#2D2D2D] border border-[#404040] text-white rounded-lg px-4 py-2 pr-10 appearance-none focus:border-[#1DB954] focus:outline-none"
-                            >
-                                {timeRangeOptions.map((option) => (
-                                    <option key={option.value} value={option.value}>
-                                        {option.label}
-                                    </option>
-                                ))}
-                            </select>
-                            <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+                    <dl className="flex flex-wrap gap-x-10 gap-y-4">
+                        {[["Meta", "75 kg"], [range === "30" ? "Últimos 30 días" : "Últimos 90 días", `−${formatNumber(lost, 1)} kg`], ["Entrenamientos", "23"], ["Racha", "12 días"]].map(([k, v]) => (
+                            <div key={k}><dt className="font-medium text-dust">{k}</dt><dd className="stamp num text-2xl">{v}</dd></div>
+                        ))}
+                    </dl>
+                </div>
+            </section>
+
+            <ChartPanel title="Peso frente a la meta" aside={<Segmented label="Periodo" value={range} onChange={setRange} options={[{ value: "30", label: "30 días" }, { value: "90", label: "90 días" }]} />}>
+                <div data-chart>
+                    <LineChart height={300} hideLegend margin={margin} sx={chartSx} grid={{ horizontal: true }}
+                        series={[{ data: weights.map(d => d.weight), label: "Peso", color: LIME, curve: "monotoneX", showMark: true, valueFormatter: kg }]}
+                        xAxis={[{ height: 34, scaleType: "point", data: weights.map(d => d.date), tickLabelStyle: tick }]}
+                        yAxis={[{ min: 74, max: 79, tickLabelStyle: tick, tickNumber: 5, width: 36 }]}>
+                        <ChartsReferenceLine y={75} label="Meta" labelAlign="start" lineStyle={{ stroke: "#a8a8a8", strokeWidth: 2, strokeDasharray: "2 7", strokeLinecap: "round" }} labelStyle={{ ...tick, fill: "#ffffff", fontWeight: 600 }} />
+                    </LineChart>
+                </div>
+            </ChartPanel>
+
+            <div className="grid gap-4 xl:grid-cols-2">
+                <ChartPanel title="Entrenamientos" aside={<Segmented label="Medida" value={activity} onChange={setActivity} options={[{ value: "workouts", label: "Sesiones" }, { value: "duration", label: "Minutos" }]} />}>
+                    <div data-chart>
+                        <BarChart height={260} hideLegend margin={margin} sx={chartSx} grid={{ horizontal: true }} borderRadius={7}
+                            series={[{ data: workoutData.map(d => d[activity]), label: activity === "workouts" ? "Sesiones" : "Minutos", color: LIME }]}
+                            xAxis={[{ height: 34, scaleType: "band", data: workoutData.map(d => d.week), tickLabelStyle: tick, categoryGapRatio: 0.45 }]}
+                            yAxis={[{ tickLabelStyle: tick, tickNumber: 4, width: 36 }]} />
+                    </div>
+                </ChartPanel>
+                <ChartPanel title="Calorías por día" aside={<p className="num text-dust">media {formatNumber(Math.round(avgCalories))} kcal</p>}>
+                    <div data-chart>
+                        <BarChart height={260} hideLegend margin={margin} sx={chartSx} grid={{ horizontal: true }} borderRadius={7}
+                            series={[{ data: calorieData.map(d => d.calories), label: "Calorías", color: LIME, valueFormatter: v => (v === null ? "" : `${formatNumber(v)} kcal`) }]}
+                            xAxis={[{ height: 34, scaleType: "band", data: calorieData.map(d => d.date), tickLabelStyle: tick, categoryGapRatio: 0.45 }]}
+                            yAxis={[{ tickLabelStyle: tick, tickNumber: 4, width: 48, valueFormatter: (v: number) => formatNumber(v) }]}>
+                            <ChartsReferenceLine y={calorieData[0].target} lineStyle={{ stroke: "#ffffff", strokeWidth: 2, strokeDasharray: "2 7", strokeLinecap: "round" }} />
+                        </BarChart>
+                    </div>
+                    <p className="num mt-2 text-sm text-dust">Línea de puntos: objetivo de {formatNumber(calorieData[0].target)} kcal</p>
+                </ChartPanel>
+            </div>
+
+            <section>
+                <h2 className="mb-4 text-xl font-bold">Macros, media semanal</h2>
+                <div className="flex gap-1.5">
+                    {macroData.map(m => (
+                        <div key={m.id} className="min-w-0" style={{ flexGrow: m.value, flexBasis: 0 }}>
+                            <div className="h-14 rounded-[9px]" style={{ background: m.color }} />
+                            <p className="mt-2.5 truncate font-semibold">{m.label}</p>
+                            <p className="num text-dust">{m.value} g, {Math.round((m.value / macroTotal) * 100)} %</p>
                         </div>
-                        <button className="flex items-center gap-2 bg-[#2D2D2D] hover:bg-[#3D3D3D] text-white px-4 py-2 rounded-lg transition-colors">
-                            <Download className="h-4 w-4" />
-                            Exportar
-                        </button>
+                    ))}
+                </div>
+            </section>
+
+            <ChartPanel title="Medidas corporales" aside={<Segmented label="Parte del cuerpo" value={measure} onChange={setMeasure} options={measures.map(m => ({ ...m }))} />}>
+                <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_200px]">
+                    <div data-chart className="min-w-0">
+                        <LineChart height={260} hideLegend margin={margin} sx={chartSx} grid={{ horizontal: true }}
+                            series={[{ data: bodyMeasurements.map(d => d[measure]), label: selected.label, color: LIME, curve: "monotoneX", showMark: true, valueFormatter: v => (v === null ? "" : `${formatNumber(v, 1)} cm`) }]}
+                            xAxis={[{ height: 34, scaleType: "point", data: bodyMeasurements.map(d => d.date), tickLabelStyle: tick }]}
+                            yAxis={[{ tickLabelStyle: tick, tickNumber: 4, width: 44, domainLimit: "nice" }]} />
+                    </div>
+                    <div>
+                        <p className="text-dust">{selected.label}</p>
+                        <p className="stamp text-5xl"><Count value={bodyMeasurements[bodyMeasurements.length - 1][measure]} decimals={1} /></p>
+                        <p className="num mt-1 text-dust">cm, {(() => {
+                            const diff = bodyMeasurements[bodyMeasurements.length - 1][measure] - bodyMeasurements[0][measure]
+                            return `${diff > 0 ? "+" : diff < 0 ? "−" : ""}${formatNumber(Math.abs(diff), 1)} desde el inicio`
+                        })()}</p>
                     </div>
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-6 ">
-                    <StatCard
-                        title="Peso Actual"
-                        value="75.2 kg"
-                        subtitle="Meta: 75 kg"
-                        badge={{ text: "-2.8 kg", variant: "success" }}
-                    />
-                    <StatCard
-                        title="Entrenamientos"
-                        value="27"
-                        subtitle="este mes"
-                        icon={BarChart3}
-                    />
-                    <StatCard
-                        title="Calorías Promedio"
-                        value="2,204"
-                        subtitle="kcal/día"
-                        badge={{ text: "95% adherencia", variant: "default" }}
-                    />
-                    <StatCard
-                        title="Racha Actual"
-                        value="14"
-                        subtitle="días activos"
-                        icon={Calendar}
-                    />
-                </div>
-
-                <div className="space-y-8">
-                    <WeightChart data={weightData} />
-
-                    <WorkoutChart data={workoutData} />
-
-                    <NutritionChart macroData={macroData} calorieData={calorieData} />
-
-                    <BodyMeasurements data={bodyMeasurements} />
-                </div>
-            </div>
+            </ChartPanel>
         </div>
     )
 }

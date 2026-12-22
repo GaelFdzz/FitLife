@@ -1,5 +1,7 @@
-import { useState } from "react"
-import { Bell, Check, X, Trophy, Target, Calendar, Utensils, User } from "lucide-react"
+import { FitoState } from "./FitoPose"
+import { useRef, useState } from "react"
+import { Check, X, Trophy, Target, Calendar, User } from "lucide-react"
+import { gsap, reducedMotion } from "../lib/motion"
 
 interface Notification {
   id: string
@@ -8,203 +10,122 @@ interface Notification {
   message: string
   time: string
   read: boolean
-  icon: React.ReactNode
+}
+
+const initial: Notification[] = [
+  {
+    id: "1",
+    type: "achievement",
+    title: "Nuevo logro",
+    message: "Has completado 7 días consecutivos de ejercicio",
+    time: "2 min",
+    read: false,
+  },
+  {
+    id: "2",
+    type: "reminder",
+    title: "Hora de entrenar",
+    message: "Tu rutina de piernas está programada para ahora",
+    time: "15 min",
+    read: false,
+  },
+  {
+    id: "3",
+    type: "goal",
+    title: "Meta alcanzada",
+    message: "Has quemado 500 calorías hoy",
+    time: "1 hora",
+    read: true,
+  },
+  {
+    id: "4",
+    type: "reminder",
+    title: "Registra tu cena",
+    message: "Aún no has anotado lo que cenaste",
+    time: "2 horas",
+    read: true,
+  },
+  {
+    id: "5",
+    type: "social",
+    title: "Nuevo seguidor",
+    message: "María González ha comenzado a seguirte",
+    time: "3 horas",
+    read: false,
+  },
+  {
+    id: "6",
+    type: "achievement",
+    title: "Récord personal",
+    message: "Has establecido un nuevo récord en press de banca: 80 kg",
+    time: "1 día",
+    read: true,
+  },
+]
+
+const types = {
+  achievement: { icon: Trophy },
+  reminder: { icon: Calendar },
+  goal: { icon: Target },
+  social: { icon: User },
+}
+
+function Row({ n, onRead, onRemove }: { n: Notification; onRead: () => void; onRemove: () => void }) {
+  const ref = useRef<HTMLLIElement>(null)
+  const { icon: Icon } = types[n.type]
+  const remove = () => {
+    if (reducedMotion()) return onRemove()
+    gsap.timeline({ onComplete: onRemove })
+      .to(ref.current, { x: 90, autoAlpha: 0, duration: 0.22, ease: "power2.in" })
+      .to(ref.current, { height: 0, duration: 0.22, ease: "power2.out" })
+  }
+  return (
+    <li ref={ref} className="overflow-hidden">
+      <div className="flex items-start gap-4 border-b border-line py-4">
+        <span aria-hidden className="grid size-11 flex-none place-items-center rounded-full transition-colors duration-300"
+          style={n.read ? { background: "var(--color-mat-2)" } : { background: "var(--color-go)", color: "var(--color-floor)" }}>
+          <Icon className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className={n.read ? "font-medium text-dust" : "font-bold"}>{n.title}{!n.read && <span className="sr-only"> (sin leer)</span>}</h3>
+          <p className={n.read ? "text-dust" : ""}>{n.message}</p>
+          <p className="mt-1 text-sm text-dust">Hace {n.time}</p>
+        </div>
+        <div className="flex">
+          {!n.read && <button className="icon-btn" onClick={onRead} aria-label={`Marcar «${n.title}» como leída`} title="Marcar como leída"><Check /></button>}
+          <button className="icon-btn" onClick={remove} aria-label={`Eliminar «${n.title}»`} title="Eliminar"><X /></button>
+        </div>
+      </div>
+    </li>
+  )
 }
 
 export default function NotificationCenter() {
-  const [notifications, setNotifications] = useState<Notification[]>([
-    {
-      id: "1",
-      type: "achievement",
-      title: "Nuevo Logro Desbloqueado!",
-      message: "Has completado 7 días consecutivos de ejercicio",
-      time: "2 min",
-      read: false,
-      icon: <Trophy className="h-4 w-4 text-[#1DB954]" />,
-    },
-    {
-      id: "2",
-      type: "reminder",
-      title: "Hora de Entrenar",
-      message: "Tu rutina de piernas está programada para ahora",
-      time: "15 min",
-      read: false,
-      icon: <Calendar className="h-4 w-4 text-blue-400" />,
-    },
-    {
-      id: "3",
-      type: "goal",
-      title: "Meta Alcanzada",
-      message: "Has quemado 500 calorías hoy. ¡Excelente trabajo!",
-      time: "1 hora",
-      read: true,
-      icon: <Target className="h-4 w-4 text-orange-400" />,
-    },
-    {
-      id: "4",
-      type: "reminder",
-      title: "Registro Nutricional",
-      message: "No olvides registrar tu cena",
-      time: "2 horas",
-      read: true,
-      icon: <Utensils className="h-4 w-4 text-purple-400" />,
-    },
-    {
-      id: "5",
-      type: "social",
-      title: "Nuevo Seguidor",
-      message: "María González ha comenzado a seguirte",
-      time: "3 horas",
-      read: false,
-      icon: <User className="h-4 w-4 text-pink-400" />,
-    },
-    {
-      id: "6",
-      type: "achievement",
-      title: "Récord Personal",
-      message: "Has establecido un nuevo récord en press de banca: 80kg",
-      time: "1 día",
-      read: true,
-      icon: <Trophy className="h-4 w-4 text-[#1DB954]" />,
-    },
-  ])
-  
+  const [notifications, setNotifications] = useState(initial)
   const [showAll, setShowAll] = useState(false)
-
-  const unreadCount = notifications.filter((n) => !n.read).length
-  const displayNotifications = showAll ? notifications : notifications.slice(0, 4)
-
-  const markAsRead = (id: string) => {
-    setNotifications((prev) => 
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    )
-  }
-
-  const markAllAsRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
-  }
-
-  const removeNotification = (id: string) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id))
-  }
-
-  const getNotificationBgColor = (type: string) => {
-    switch (type) {
-      case 'achievement': return 'bg-[#1DB954]/5 border-[#1DB954]/20'
-      case 'reminder': return 'bg-blue-400/5 border-blue-400/20'
-      case 'goal': return 'bg-orange-400/5 border-orange-400/20'
-      case 'social': return 'bg-pink-400/5 border-pink-400/20'
-      default: return 'bg-gray-400/5 border-gray-400/20'
-    }
-  }
+  const unread = notifications.filter(n => !n.read).length
+  const shown = showAll ? notifications : notifications.slice(0, 4)
 
   return (
-    <div className="bg-[#1A1A1A] border border-[#2D2D2D] rounded-2xl overflow-hidden">
-      <div className="flex items-center justify-between p-6 border-b border-[#2D2D2D]">
-        <div className="flex items-center gap-3">
-          <div className="bg-[#1DB954]/10 rounded-full p-2">
-            <Bell className="h-5 w-5 text-[#1DB954]" />
-          </div>
-          <div>
-            <h2 className="text-xl font-semibold text-white">Notificaciones</h2>
-            {unreadCount > 0 && (
-              <div className="flex items-center gap-2 mt-1">
-                <div className="w-2 h-2 bg-[#1DB954] rounded-full animate-pulse" />
-                <span className="text-sm text-gray-400">{unreadCount} sin leer</span>
-              </div>
-            )}
-          </div>
-        </div>
-        
-        {unreadCount > 0 && (
-          <button
-            onClick={markAllAsRead}
-            className="text-[#1DB954] hover:text-[#00C078] font-medium text-sm transition-colors"
-          >
-            Marcar todas como leídas
-          </button>
-        )}
+    <section>
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-3">
+        <p className="text-lg font-bold" aria-live="polite">{unread > 0 ? `${unread} sin leer` : notifications.length > 0 ? "Todo leído" : ""}</p>
+        {unread > 0 && <button className="btn btn-soft" onClick={() => setNotifications(prev => prev.map(n => ({ ...n, read: true })))}><Check /> Marcar todas como leídas</button>}
       </div>
-
-      <div className="divide-y divide-[#2D2D2D]">
-        {displayNotifications.length > 0 ? (
-          displayNotifications.map((notification) => (
-            <div
-              key={notification.id}
-              className={`p-4 transition-all duration-200 hover:bg-[#1A1A1A]/80 ${
-                !notification.read ? getNotificationBgColor(notification.type) : ''
-              }`}
-            >
-              <div className="flex items-start gap-4">
-                <div className="flex-shrink-0 mt-1">
-                  <div className="bg-[#2D2D2D] rounded-full p-2">
-                    {notification.icon}
-                  </div>
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1">
-                      <h3 className={`font-medium mb-1 ${
-                        notification.read ? "text-gray-300" : "text-white"
-                      }`}>
-                        {notification.title}
-                        {!notification.read && (
-                          <span className="ml-2 w-2 h-2 bg-[#1DB954] rounded-full inline-block" />
-                        )}
-                      </h3>
-                      <p className={`text-sm leading-relaxed ${
-                        notification.read ? "text-gray-500" : "text-gray-400"
-                      }`}>
-                        {notification.message}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-2">hace {notification.time}</p>
-                    </div>
-
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      {!notification.read && (
-                        <button
-                          onClick={() => markAsRead(notification.id)}
-                          className="p-2 rounded-lg hover:bg-[#2D2D2D] text-[#1DB954] hover:text-[#00C078] transition-all"
-                          title="Marcar como leída"
-                        >
-                          <Check className="h-4 w-4" />
-                        </button>
-                      )}
-                      <button
-                        onClick={() => removeNotification(notification.id)}
-                        className="p-2 rounded-lg hover:bg-[#2D2D2D] text-gray-500 hover:text-red-400 transition-all"
-                        title="Eliminar notificación"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))
-        ) : (
-          <div className="text-center py-12 px-6">
-            <div className="bg-[#2D2D2D]/50 rounded-full p-4 w-fit mx-auto mb-4">
-              <Bell className="h-8 w-8 text-gray-500" />
-            </div>
-            <h3 className="text-lg font-medium text-white mb-2">No tienes notificaciones</h3>
-            <p className="text-gray-400">Cuando tengas nuevas notificaciones aparecerán aquí</p>
-          </div>
-        )}
-      </div>
-
-      {notifications.length > 4 && (
-        <div className="p-4 border-t border-[#2D2D2D]">
-          <button
-            onClick={() => setShowAll(!showAll)}
-            className="w-full text-[#1DB954] hover:text-[#00C078] font-medium text-sm transition-colors py-2"
-          >
-            {showAll ? "Mostrar menos" : `Ver todas las notificaciones (${notifications.length})`}
-          </button>
-        </div>
+      {shown.length > 0 ? (
+        <ul className="mt-2">
+          {shown.map(n => (
+            <Row key={n.id} n={n}
+              onRead={() => setNotifications(prev => prev.map(x => (x.id === n.id ? { ...x, read: true } : x)))}
+              onRemove={() => setNotifications(prev => prev.filter(x => x.id !== n.id))} />
+          ))}
+        </ul>
+      ) : (
+        <FitoState pose="dormido" title="Todo tranquilo por aquí">Aquí verás tus avisos de entrenamiento y tus logros.</FitoState>
       )}
-    </div>
+      {notifications.length > 4 && (
+        <button className="btn btn-soft mt-5" onClick={() => setShowAll(!showAll)}>{showAll ? "Ver menos" : `Ver las ${notifications.length}`}</button>
+      )}
+    </section>
   )
 }

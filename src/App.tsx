@@ -13,23 +13,26 @@ import Register from "./pages/Register"
 import { useAuth } from "./context/AuthContext"
 import LoginPage from "./pages/Login"
 import LandinPage from "./pages/LandinPage"
-import { ToastContainer } from "react-toastify"
+import { Privacy, Terms } from "./pages/Legal"
+import { useEffect } from "react"
+import { Loading } from "./components/ui"
+import { installPressFeedback } from "./lib/motion"
+import { Icons, ToastContainer } from "react-toastify"
+import NotFound from "./pages/NotFound"
 import WorkoutSession from "./pages/WorkoutSession"
 import { useExerciseNotifications } from "./hooks/useExerciseNotifications"
 
-function App() {
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
+  if (loading) return <Loading label="Abriendo tu cuenta" />
+  if (!user) return <Navigate to="/login" replace />
+  return <>{children}</>
+}
+
+function App() {
+  const { user } = useAuth()
   useExerciseNotifications(user?.id)
-  const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const { user, loading } = useAuth()
-    if (loading) {
-      return <div>Cargando autenticación...</div>
-    }
-    if (!user) {
-      return <Navigate to="/login" replace />
-    }
-    return <>{children}</>
-  };
+  useEffect(installPressFeedback, [])
 
   return (
     <>
@@ -42,9 +45,12 @@ function App() {
         pauseOnHover
         draggable
         theme="dark"
+        icon={p => p.type === "success" ? <img src="/img/fito-cabeza.webp" alt="" className="w-7 max-w-none" /> : p.type === "default" ? null : Icons[p.type](p)}
       />
       <Routes>
         <Route path="/" element={<LandinPage />} />
+        <Route path="/privacidad" element={<Privacy />} />
+        <Route path="/terminos" element={<Terms />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<Register />} />
         <Route
@@ -65,7 +71,9 @@ function App() {
           <Route path="notifications" element={<Notifications />} />
           <Route path="settings" element={<Settings />} />
           <Route path="workout-session/:planId" element={<WorkoutSession />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Route>
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </>
   )

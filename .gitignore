@@ -23,3 +23,11 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Material local: presentaciones, video y herramientas
+presentacion
+FitLife-video
+*.mp4
+.taste-skill
+.impeccable
+.claude

@@ -1,13 +1,15 @@
+import { FitoState } from "../components/FitoPose"
 import { useState, useEffect } from "react"
-import { Plus, Target, Zap, Play, Eye, Calendar, Award, X, Trash2 } from "lucide-react"
+import { Plus, Play, Trash2, List, Search } from "lucide-react"
 import {
-  supabase,
+  deleteExercisePlan, supabase,
   getUserExercisePlans,
   updateExercisePlanStatus,
   getExercisesByPlan
 } from "../lib/supabaseClient"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "react-toastify"
+import { Barbell, Confirm, Field, Level, Loading, Modal, PageHeader, formatNumber, useFlipList } from "../components/ui"
 
 interface ExercisePlan {
   id: string
@@ -43,136 +45,78 @@ interface PlanExercise {
   exercises: Exercise
 }
 
-function PlanCard({
-  plan,
-  onStart,
-  onContinue,
-  onViewDetails,
-  onDelete
-}: {
-  plan: ExercisePlan
+const formatDate = (d?: string) =>
+  d ? new Date(d.slice(0, 10) + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : ""
+
+const planMeta = (plan: ExercisePlan) => {
+  const kcal = plan.estimated_calories ?? plan.estimatedCalories ?? 0
+  const n = plan.exercises ?? 0
+  return [
+    plan.goal,
+    `${n} ${n === 1 ? "ejercicio" : "ejercicios"}`,
+    kcal > 0 && `${formatNumber(kcal)} kcal`,
+    plan.end_date ? `${formatDate(plan.start_date)} a ${formatDate(plan.end_date)}` : `desde ${formatDate(plan.start_date)}`,
+  ].filter(Boolean).join(", ")
+}
+
+/** Las sesiones del plan repartidas en 10 discos como máximo. */
+function sessionSlots(completed: number, total: number) {
+  const n = Math.min(total, 12)
+  return Array.from({ length: n }, (_, i) => {
+    const at = Math.ceil(((i + 1) * total) / n)
+    return { id: String(i), label: String(at), on: completed >= at }
+  })
+}
+
+interface PlanActions {
   onStart: () => void
-  onContinue?: () => void
+  onContinue: () => void
   onViewDetails: () => void
   onDelete: () => void
-}) {
+}
 
-  const getDifficultyColor = (difficulty?: ExercisePlan["difficulty"]) => {
-    switch (difficulty) {
-      case 'Principiante': return 'text-green-400 bg-green-400/10 border-green-400/20'
-      case 'Intermedio': return 'text-yellow-400 bg-yellow-400/10 border-yellow-400/20'
-      case 'Avanzado': return 'text-red-400 bg-red-400/10 border-red-400/20'
-      default: return 'text-gray-400 bg-gray-400/10 border-gray-400/20'
-    }
-  }
-
-  const completedSessions = plan.completed_sessions ?? plan.completedSessions ?? 0
-  const totalSessions = plan.total_sessions ?? plan.totalSessions ?? 0
-  const progress = totalSessions ? (completedSessions / totalSessions * 100) : 0
-
+function ActivePlan({ plan, onContinue, onViewDetails, onDelete }: { plan: ExercisePlan } & PlanActions) {
+  const completed = plan.completed_sessions ?? plan.completedSessions ?? 0
+  const total = plan.total_sessions ?? plan.totalSessions ?? 0
   return (
-    <div className={`bg-[#1A1A1A] border rounded-lg p-6 transition-all duration-300 group ${plan.is_active
-      ? 'border-[#1DB954] bg-gradient-to-br from-[#1DB954]/5 to-transparent shadow-lg shadow-[#1DB954]/10'
-      : 'border-[#2D2D2D] hover:border-[#1DB954]/50 hover:bg-[#1A1A1A]/80'
-      }`}>
-      <div className="space-y-4">
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div>
-              <h3 className="text-lg font-semibold text-white group-hover:text-white transition-colors">
-                {plan.plan_name}
-              </h3>
-              {plan.is_active && (
-                <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#1DB954]/10 text-[#1DB954] text-xs font-medium rounded-full mt-1">
-                  <div className="w-1.5 h-1.5 bg-[#1DB954] rounded-full animate-pulse" />
-                  Plan Activo
-                </span>
-              )}
-            </div>
-          </div>
-          {plan.difficulty && (
-            <span className={`px-3 py-1 rounded-full text-xs font-medium border ${getDifficultyColor(plan.difficulty)}`}>
-              {plan.difficulty}
-            </span>
-          )}
+    <section data-flip-id={plan.id} className="overflow-hidden rounded-[16px] bg-mat">
+      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-5 p-6 sm:p-8">
+        <div className="min-w-0">
+          <p className="mb-2 font-semibold text-go-hi">Plan activo</p>
+          <h2 className="stamp text-[clamp(1.7rem,3.4vw,2.6rem)] break-words">{plan.plan_name}</h2>
+          <p className="mt-3 text-dust">{planMeta(plan)}</p>
+          <div className="mt-3"><Level level={plan.difficulty} /></div>
         </div>
-
-        {plan.description && (
-          <p className="text-gray-400 text-sm leading-relaxed">{plan.description}</p>
-        )}
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-[#1DB954]" />
-            <span className="text-sm text-gray-400">{plan.start_date} - {plan.end_date ?? "Indefinido"}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Target className="h-4 w-4 text-[#1DB954]" />
-            <span className="text-sm text-gray-400">{plan.exercises ?? 0} ejercicios</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Zap className="h-4 w-4 text-[#1DB954]" />
-            <span className="text-sm text-gray-400">{plan.estimated_calories ?? plan.estimatedCalories ?? 0} cal</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Award className="h-4 w-4 text-[#1DB954]" />
-            <span className="text-sm text-gray-400">{plan.goal}</span>
-          </div>
-        </div>
-
-        {plan.is_active && totalSessions > 0 && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-gray-400">Progreso</span>
-              <span className="text-sm font-medium text-white">
-                {completedSessions}/{totalSessions} sesiones
-              </span>
-            </div>
-            <div className="w-full bg-[#2D2D2D] rounded-full h-2">
-              <div
-                className="bg-[#1DB954] h-2 rounded-full transition-all duration-500"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            <div className="text-xs text-gray-400">{Math.round(progress)}% completado</div>
-          </div>
-        )}
-
-        <div className="flex gap-2 pt-2 border-t border-[#2D2D2D]">
-          <button
-            onClick={() => {
-              if (plan.is_active) {
-                onContinue?.()
-              } else {
-                onStart()
-              }
-            }}
-
-            className={`flex-1 px-4 py-2 rounded-md font-medium transition-all flex items-center justify-center gap-2 ${plan.is_active
-              ? 'bg-[#1DB954] text-black hover:opacity-90'
-              : 'bg-[#2D2D2D] text-white hover:bg-[#3D3D3D]'
-              }`}
-          >
-            <Play className="h-4 w-4" />
-            {plan.is_active ? 'Continuar Plan' : 'Iniciar Plan'}
-          </button>
-
-          <button
-            onClick={onViewDetails}
-            className="px-4 py-2 border border-[#2D2D2D] text-white rounded-md hover:bg-[#1A1A1A] hover:border-[#1DB954]/50 transition-all flex items-center justify-center"
-          >
-            <Eye className="h-4 w-4" />
-          </button>
-          <button
-            onClick={onDelete}
-            className="px-4 py-2 border border-red-500/20 text-red-400 rounded-md hover:bg-red-500/10 hover:border-red-500/50 transition-all flex items-center justify-center"
-            title="Eliminar plan"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+        <div className="flex items-center gap-1">
+          <button onClick={onContinue} className="btn btn-go mr-2"><Play /> Entrenar</button>
+          <button onClick={onViewDetails} className="icon-btn" aria-label="Ver ejercicios" title="Ver ejercicios"><List /></button>
+          <button onClick={onDelete} className="icon-btn hover:text-[#ff8576]!" aria-label="Eliminar plan" title="Eliminar plan"><Trash2 /></button>
         </div>
       </div>
-    </div>
+      {total > 0 && (
+        <div className="pb-7">
+          <Barbell slots={sessionSlots(completed, total)} height={170} label={`${completed} de ${total} sesiones completadas`} />
+          <p className="num mt-4 px-6 text-dust sm:px-8"><b className="text-chalk">{completed}</b> de {total} sesiones completadas</p>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function PlanRow({ plan, onStart, onViewDetails, onDelete }: { plan: ExercisePlan } & PlanActions) {
+  return (
+    <li data-flip-id={plan.id} className="flex flex-wrap items-center gap-x-6 gap-y-4 border-b border-line py-5 last:border-0">
+      <div className="min-w-0 flex-[1_1_18rem]">
+        <h3 className="text-lg font-bold break-words">{plan.plan_name}</h3>
+        <p className="mt-0.5 text-dust">{planMeta(plan)}</p>
+      </div>
+      <div className="w-32"><Level level={plan.difficulty} /></div>
+      <div className="flex items-center gap-1">
+        <button onClick={onStart} className="btn btn-soft mr-1">Activar</button>
+        <button onClick={onViewDetails} className="icon-btn" aria-label={`Ver ejercicios de ${plan.plan_name}`} title="Ver ejercicios"><List /></button>
+        <button onClick={onDelete} className="icon-btn hover:text-[#ff8576]!" aria-label={`Eliminar ${plan.plan_name}`} title="Eliminar plan"><Trash2 /></button>
+      </div>
+    </li>
   )
 }
 
@@ -181,14 +125,15 @@ export default function ExercisePlan() {
   const [plans, setPlans] = useState<ExercisePlan[]>([])
   const [availableExercises, setAvailableExercises] = useState<Exercise[]>([])
   const [loading, setLoading] = useState(true)
-  const [showModal, setShowModal] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const [showModal, setShowModal] = useState(params.get("nuevo") === "1")
+  const [planToDelete, setPlanToDelete] = useState<ExercisePlan | null>(null)
   const [showDetailsModal, setShowDetailsModal] = useState(false)
   const [selectedPlanExercises, setSelectedPlanExercises] = useState<PlanExercise[]>([])
   const [selectedPlanName, setSelectedPlanName] = useState("")
   const [newPlan, setNewPlan] = useState({
     plan_name: "",
     goal: "",
-    description: "",
     difficulty: "Principiante" as "Principiante" | "Intermedio" | "Avanzado",
     start_date: "",
     end_date: "",
@@ -253,34 +198,16 @@ export default function ExercisePlan() {
   }
 
   const handleDeletePlan = async (planId: string) => {
-    const confirmDelete = window.confirm("¿Estás seguro de que deseas eliminar este plan? Esta acción no se puede deshacer.")
-
-    if (!confirmDelete) return
-
     try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-
-      const { error: deleteExercisesError } = await supabase
-        .from('plan_exercises')
-        .delete()
-        .eq('plan_id', planId)
-
-      if (deleteExercisesError) throw deleteExercisesError
-
-      const { error: deletePlanError } = await supabase
-        .from('exercise_plans')
-        .delete()
-        .eq('id', planId)
-
-      if (deletePlanError) throw deletePlanError
+      // Borra también sesiones y registros: si no, la base de datos rechaza borrar un plan ya entrenado
+      await deleteExercisePlan(planId)
 
       setPlans(prevPlans => prevPlans.filter(plan => plan.id !== planId))
 
-      toast.success("¡Plan eliminado correctamente!")
+      toast.success("Plan eliminado")
     } catch (err) {
       console.error("Error eliminando plan:", err)
-      toast.error("Error al eliminar el plan")
+      toast.error("No se pudo eliminar el plan. Inténtalo de nuevo.")
     }
   }
 
@@ -298,10 +225,10 @@ export default function ExercisePlan() {
         }))
       )
 
-      toast.success("¡Plan activado exitosamente!")
+      toast.success("Plan activado")
     } catch (err) {
       console.error("Error activando plan:", err)
-      toast.error("Error al activar el plan")
+      toast.error("No se pudo activar el plan. Inténtalo de nuevo.")
     }
   }
 
@@ -318,18 +245,17 @@ export default function ExercisePlan() {
 
       setSelectedPlanExercises(exercisesData ?? [])
       setShowDetailsModal(true)
-    } catch (err) {
-      toast.error("Error cargando detalles del plan")
+    } catch {
+      toast.error("No se pudieron cargar los ejercicios del plan.")
     }
   }
 
   const handleCreatePlanClick = () => setShowModal(true)
-  const handleCloseModal = () => setShowModal(false)
-  const handleCloseDetailsModal = () => {
-    setShowDetailsModal(false)
-    setSelectedPlanExercises([])
-    setSelectedPlanName("")
+  const handleCloseModal = () => {
+    setShowModal(false)
+    if (params.has("nuevo")) setParams({}, { replace: true })
   }
+  const handleCloseDetailsModal = () => setShowDetailsModal(false)
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
@@ -342,7 +268,7 @@ export default function ExercisePlan() {
       if (!user) return toast.error("Usuario no autenticado")
 
       if (!newPlan.plan_name || !newPlan.goal || !newPlan.start_date) {
-        return toast.error("Por favor completa todos los campos obligatorios")
+        return toast.error("Faltan datos: escribe el nombre, el objetivo y la fecha de inicio")
       }
 
       const notificationTime =
@@ -389,8 +315,7 @@ export default function ExercisePlan() {
       setNewPlan({
         plan_name: "",
         goal: "",
-        description: "",
-        difficulty: "Principiante",
+            difficulty: "Principiante",
         start_date: "",
         end_date: "",
         totalSessions: 0,
@@ -398,326 +323,140 @@ export default function ExercisePlan() {
         notification_time: "",
         exercises: [],
       })
-      setShowModal(false)
-      toast.success("¡Plan creado exitosamente!")
+      handleCloseModal()
+      toast.success("Plan creado")
     } catch (err) {
       console.error("Error creando plan:", err)
-      toast.error("Error al crear plan")
+      toast.error("No se pudo crear el plan. Inténtalo de nuevo.")
     }
   }
 
-  if (loading) return <div className="text-white text-center mt-10">Cargando planes...</div>
-
+  const [exerciseSearch, setExerciseSearch] = useState("")
   const activePlan = plans.find((plan) => plan.is_active)
+  const otherPlans = plans.filter((plan) => !plan.is_active)
+  const list = useFlipList(plans.map(p => p.id + (p.is_active ? "*" : "")).join())
+
+  if (loading) return <Loading label="Cargando tus planes" />
+
+  const actions = (plan: ExercisePlan): PlanActions => ({
+    onStart: () => { list.capture(); handleStartPlan(plan.id) },
+    onContinue: () => handleContinuePlan(plan.id),
+    onViewDetails: () => handleViewDetails(plan.id),
+    onDelete: () => setPlanToDelete(plan),
+  })
+  const toggleExercise = (id: string) =>
+    setNewPlan(prev => ({
+      ...prev,
+      exercises: prev.exercises.includes(id) ? prev.exercises.filter(x => x !== id) : [...prev.exercises, id],
+    }))
+  const matches = availableExercises.filter(ex =>
+    `${ex.name} ${ex.muscle_group ?? ""}`.toLowerCase().includes(exerciseSearch.toLowerCase()))
 
   return (
-    <div className="min-h-screen p-6">
-      <div className="mx-auto space-y-8">
-        <div className="flex items-center justify-between">
-          <div className="space-y-2">
-            <h1 className="text-3xl font-bold text-white">Planes de Ejercicio</h1>
-            <p className="text-gray-400">Crea tu plan de ejercicio personalizado.</p>
-          </div>
-          <button
-            onClick={handleCreatePlanClick}
-            className="bg-[#1DB954] text-black px-6 py-3 rounded-md font-medium hover:opacity-90 transition-opacity flex items-center gap-2"
-          >
-            <Plus className="h-4 w-4" />
-            Crear Plan Personalizado
-          </button>
-        </div>
+    <div className="space-y-10">
+      <PageHeader title="Tus planes" lead="Un plan activo a la vez. Cada sesión que terminas pone un disco.">
+        <button onClick={handleCreatePlanClick} className="btn btn-go"><Plus /> Crear plan</button>
+      </PageHeader>
 
-        {activePlan && (
-          <div className="space-y-4">
-            <h2 className="text-xl font-semibold text-white">Tu Plan Activo</h2>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2">
-                <PlanCard
-                  plan={activePlan}
-                  onStart={() => handleStartPlan(activePlan.id)}
-                  onContinue={() => handleContinuePlan(activePlan.id)}
-                  onViewDetails={() => handleViewDetails(activePlan.id)}
-                  onDelete={() => handleDeletePlan(activePlan.id)}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-
-        {plans.filter((plan) => !plan.is_active).map((plan) => (
-          <PlanCard
-            key={plan.id}
-            plan={plan}
-            onStart={() => handleStartPlan(plan.id)}
-            onContinue={() => handleContinuePlan(plan.id)}
-            onViewDetails={() => handleViewDetails(plan.id)}
-            onDelete={() => handleDeletePlan(plan.id)}
-          />
-        ))}
-
-
-        {plans.length === 0 && (
-          <div className="text-center py-12">
-            <p className="text-gray-400 text-lg">No tienes planes de ejercicio aún.</p>
-            <p className="text-gray-500 mt-2">¡Crea tu primer plan personalizado!</p>
-          </div>
+      <div ref={list.ref} className="space-y-10">
+        {activePlan && <ActivePlan plan={activePlan} {...actions(activePlan)} />}
+        {otherPlans.length > 0 && (
+          <section>
+            <h2 className="mb-1 text-xl font-bold">{activePlan ? "Otros planes" : "Elige uno para empezar"}</h2>
+            <ul>{otherPlans.map(plan => <PlanRow key={plan.id} plan={plan} {...actions(plan)} />)}</ul>
+          </section>
         )}
       </div>
 
-      {showDetailsModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-[#1A1A1A] p-6 rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold text-white">{selectedPlanName}</h2>
-              <button onClick={handleCloseDetailsModal} className="text-gray-400 hover:text-white">
-                <X className="h-6 w-6" />
-              </button>
-            </div>
+      {plans.length === 0 && (
+        <section className="rounded-[16px] bg-mat">
+          <FitoState pose="senalando" title="Aún no tienes un plan" action={<button onClick={handleCreatePlanClick} className="btn btn-go"><Plus /> Crear plan</button>}>
+            Crea el primero y elige los ejercicios que quieres hacer.
+          </FitoState>
+        </section>
+      )}
 
-            <div className="space-y-3">
-              {selectedPlanExercises.length === 0 ? (
-                <p className="text-gray-400 text-center py-8">No hay ejercicios asignados a este plan</p>
-              ) : (
-                selectedPlanExercises.map((planExercise, index) => (
-                  <div
-                    key={planExercise.id}
-                    className="bg-[#2D2D2D] p-4 rounded-md border border-[#3D3D3D] hover:border-[#1DB954]/50 transition-all"
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[#1DB954] font-bold text-sm">#{index + 1}</span>
-                          <h3 className="text-white font-semibold">{planExercise.exercises.name}</h3>
-                        </div>
-                        {planExercise.exercises.description && (
-                          <p className="text-gray-400 text-sm mt-2">{planExercise.exercises.description}</p>
-                        )}
-                        <div className="flex flex-wrap gap-3 mt-3">
-                          {planExercise.exercises.muscle_group && (
-                            <span className="text-xs px-2 py-1 bg-[#1DB954]/10 text-[#1DB954] rounded">
-                              {planExercise.exercises.muscle_group}
-                            </span>
-                          )}
-                          {planExercise.exercises.difficulty && (
-                            <span className="text-xs px-2 py-1 bg-gray-500/10 text-gray-400 rounded">
-                              {planExercise.exercises.difficulty}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex gap-4 mt-3 text-sm">
-                      {planExercise.sets && (
-                        <div className="text-gray-400">
-                          <span className="text-white font-medium">{planExercise.sets}</span> series
-                        </div>
-                      )}
-                      {planExercise.reps && (
-                        <div className="text-gray-400">
-                          <span className="text-white font-medium">{planExercise.reps}</span> reps
-                        </div>
-                      )}
-                      {planExercise.duration_minutes && (
-                        <div className="text-gray-400">
-                          <span className="text-white font-medium">{planExercise.duration_minutes}</span> min
-                        </div>
-                      )}
-                    </div>
+      <Confirm open={!!planToDelete} onClose={() => setPlanToDelete(null)} danger title="Eliminar plan" action="Eliminar plan"
+        body={`Vas a eliminar «${planToDelete?.plan_name ?? ""}» con sus ejercicios y el historial de sus sesiones. No se puede deshacer.`}
+        onConfirm={() => { if (planToDelete) { list.capture(); handleDeletePlan(planToDelete.id) } }} />
+
+      <Modal open={showDetailsModal} onClose={handleCloseDetailsModal} title={selectedPlanName}>
+        {selectedPlanExercises.length === 0 ? (
+          <p className="py-8 text-dust">Este plan todavía no tiene ejercicios.</p>
+        ) : (
+          <ol>
+            {selectedPlanExercises.map((pe, i) => (
+              <li key={pe.id} className="flex gap-4 border-b border-line py-4 last:border-0">
+                <span className="num w-6 flex-none font-bold text-dust">{i + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <h3 className="font-bold">{pe.exercises.name}</h3>
+                    <span className="num font-semibold">
+                      {[pe.sets && pe.reps ? `${pe.sets} × ${pe.reps}` : pe.sets ? `${pe.sets} series` : pe.reps ? `${pe.reps} reps` : "", pe.duration_minutes ? `${pe.duration_minutes} min` : ""].filter(Boolean).join(", ")}
+                    </span>
                   </div>
-                ))
-              )}
-            </div>
+                  {pe.exercises.description && <p className="mt-1 text-sm text-dust">{pe.exercises.description}</p>}
+                  <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+                    {pe.exercises.muscle_group && <span>{pe.exercises.muscle_group}</span>}
+                    <Level level={pe.exercises.difficulty} />
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Modal>
 
-            <div className="flex justify-end pt-4 border-t border-[#2D2D2D]">
-              <button
-                onClick={handleCloseDetailsModal}
-                className="px-6 py-2 rounded-md bg-[#2D2D2D] text-white hover:bg-[#3D3D3D] transition-all"
-              >
-                Cerrar
-              </button>
-            </div>
+      <Modal open={showModal} onClose={handleCloseModal} title="Nuevo plan"
+        footer={<>
+          <button onClick={handleCloseModal} className="btn btn-soft">Cancelar</button>
+          <button onClick={handleSubmitPlan} className="btn btn-go">Crear plan</button>
+        </>}>
+        <div className="space-y-5">
+          <Field label="Nombre del plan"><input className="field" name="plan_name" placeholder="Fuerza, tren inferior" value={newPlan.plan_name} onChange={handleInputChange} /></Field>
+          <Field label="Objetivo"><input className="field" name="goal" placeholder="Ganar fuerza en sentadilla" value={newPlan.goal} onChange={handleInputChange} /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Fecha de inicio"><input className="field" type="date" name="start_date" value={newPlan.start_date} onChange={handleInputChange} /></Field>
+            <Field label="Fecha de fin (opcional)"><input className="field" type="date" name="end_date" value={newPlan.end_date} onChange={handleInputChange} /></Field>
+            <Field label="Dificultad">
+              <select className="field" name="difficulty" value={newPlan.difficulty} onChange={handleInputChange}>
+                <option value="Principiante">Principiante</option>
+                <option value="Intermedio">Intermedio</option>
+                <option value="Avanzado">Avanzado</option>
+              </select>
+            </Field>
+            <Field label="Aviso para entrenar (opcional)"><input className="field" type="time" name="notification_time" value={newPlan.notification_time || ""} onChange={handleInputChange} /></Field>
+            <Field label="Número de sesiones"><input className="field" type="number" min={0} name="totalSessions" placeholder="0" value={newPlan.totalSessions || ""} onChange={handleInputChange} /></Field>
+            <Field label="Calorías estimadas"><input className="field" type="number" min={0} name="estimatedCalories" placeholder="0" value={newPlan.estimatedCalories || ""} onChange={handleInputChange} /></Field>
           </div>
+
+          <fieldset>
+            <legend className="mb-1.5 flex w-full justify-between text-sm font-semibold">
+              Ejercicios <span className="num font-normal text-dust" aria-live="polite">{newPlan.exercises.length} elegidos</span>
+            </legend>
+            {availableExercises.length === 0 ? (
+              <p className="text-dust">No hay ejercicios disponibles por ahora. Puedes crear el plan sin ellos.</p>
+            ) : (
+              <>
+                <div className="relative mb-2">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-dust" />
+                  <input className="field pl-10.5" type="search" aria-label="Buscar ejercicio" placeholder="Buscar por nombre o músculo" value={exerciseSearch} onChange={e => setExerciseSearch(e.target.value)} />
+                </div>
+                <div className="max-h-60 overflow-y-auto">
+                  {matches.map(ex => (
+                    <label key={ex.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-mat-2">
+                      <input type="checkbox" className="size-[18px]" checked={newPlan.exercises.includes(ex.id)} onChange={() => toggleExercise(ex.id)} />
+                      <span className="flex-1">{ex.name}</span>
+                      <span className="text-sm text-dust">{ex.muscle_group}</span>
+                    </label>
+                  ))}
+                  {matches.length === 0 && <p className="px-2 py-3 text-dust">Ningún ejercicio coincide con «{exerciseSearch}».</p>}
+                </div>
+              </>
+            )}
+          </fieldset>
         </div>
-      )}
-
-      {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-[#1A1A1A] p-6 rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold text-white">Nuevo Plan Personalizado</h2>
-              <button onClick={handleCloseModal} className="text-gray-400 hover:text-white">
-                <X className="h-6 w-6" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="text-sm text-gray-400 mb-1 block">Nombre del Plan *</label>
-                <input
-                  type="text"
-                  name="plan_name"
-                  placeholder="Ej: Rutina de Fuerza"
-                  className="w-full p-3 rounded-md bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                  value={newPlan.plan_name}
-                  onChange={handleInputChange}
-                />
-              </div>
-
-              <div>
-                <label className="text-sm text-gray-400 mb-1 block">Objetivo *</label>
-                <input
-                  type="text"
-                  name="goal"
-                  placeholder="Ej. Pérdida de Peso, Ganancia Muscular"
-                  className="w-full p-3 rounded-md bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                  value={newPlan.goal}
-                  onChange={handleInputChange}
-                />
-              </div>
-
-              <div>
-                <label className="text-sm text-gray-400 mb-1 block">Descripción</label>
-                <textarea
-                  name="description"
-                  placeholder="Describe tu plan..."
-                  className="w-full p-3 rounded-md bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none resize-none"
-                  rows={3}
-                  value={newPlan.description}
-                  onChange={handleInputChange}
-                />
-              </div>
-
-              <div>
-                <label className="text-sm text-gray-400 mb-1 block">Dificultad</label>
-                <select
-                  name="difficulty"
-                  value={newPlan.difficulty}
-                  onChange={handleInputChange}
-                  className="w-full p-3 rounded-md bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                >
-                  <option value="Principiante">Principiante</option>
-                  <option value="Intermedio">Intermedio</option>
-                  <option value="Avanzado">Avanzado</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm text-gray-400 mb-1 block">Fecha de Inicio *</label>
-                  <input
-                    type="date"
-                    name="start_date"
-                    value={newPlan.start_date}
-                    onChange={handleInputChange}
-                    className="w-full p-3 rounded-md bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-sm text-gray-400 mb-1 block">Fecha de Fin</label>
-                  <input
-                    type="date"
-                    name="end_date"
-                    value={newPlan.end_date}
-                    onChange={handleInputChange}
-                    className="w-full p-3 rounded-md bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm text-gray-400 mb-1 block">Número de Sesiones</label>
-                  <input
-                    type="number"
-                    name="totalSessions"
-                    placeholder="0"
-                    value={newPlan.totalSessions || ''}
-                    onChange={handleInputChange}
-                    className="w-full p-3 rounded-md bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-sm text-gray-400 mb-1 block">Calorías Estimadas</label>
-                  <input
-                    type="number"
-                    name="estimatedCalories"
-                    placeholder="0"
-                    value={newPlan.estimatedCalories || ''}
-                    onChange={handleInputChange}
-                    className="w-full p-3 rounded-md bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-sm text-gray-400 mb-1 block">Hora de Notificación</label>
-                  <input
-                    type="time"
-                    name="notification_time"
-                    value={newPlan.notification_time || ""}
-                    onChange={handleInputChange}
-                    className="w-full p-3 rounded-md bg-[#2D2D2D] text-white border border-[#3D3D3D] focus:border-[#1DB954] outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-white font-medium">Selecciona ejercicios:</label>
-                <div className="max-h-48 overflow-y-auto space-y-2 border border-[#3D3D3D] rounded-lg p-3">
-                  {availableExercises.length === 0 ? (
-                    <p className="text-gray-500 text-sm">No hay ejercicios disponibles</p>
-                  ) : (
-                    availableExercises.map(ex => (
-                      <label key={ex.id} className="flex items-center gap-3 p-2 hover:bg-[#2D2D2D] rounded cursor-pointer transition-colors">
-                        <input
-                          type="checkbox"
-                          value={ex.id}
-                          checked={newPlan.exercises.includes(ex.id)}
-                          onChange={e => {
-                            const id = e.target.value
-                            setNewPlan(prev => {
-                              const selected = prev.exercises
-                              if (selected.includes(id)) {
-                                return { ...prev, exercises: selected.filter(x => x !== id) }
-                              } else {
-                                return { ...prev, exercises: [...selected, id] }
-                              }
-                            })
-                          }}
-                          className="w-4 h-4 accent-[#1DB954]"
-                        />
-                        <div className="flex-1">
-                          <span className="text-white text-sm">{ex.name}</span>
-                          {ex.muscle_group && (
-                            <span className="text-gray-500 text-xs ml-2">({ex.muscle_group})</span>
-                          )}
-                        </div>
-                      </label>
-                    ))
-                  )}
-                </div>
-                <p className="text-xs text-gray-500">
-                  {newPlan.exercises.length} ejercicio(s) seleccionado(s)
-                </p>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-4 border-t border-[#2D2D2D]">
-                <button
-                  onClick={handleCloseModal}
-                  className="px-6 py-2 rounded-md border border-[#2D2D2D] text-white hover:bg-[#2D2D2D] transition-all"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={handleSubmitPlan}
-                  className="px-6 py-2 rounded-md bg-[#1DB954] text-black font-medium hover:opacity-90 transition-opacity"
-                >
-                  Crear Plan
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   )
 }

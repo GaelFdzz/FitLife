@@ -1,52 +1,212 @@
 @import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
 
-/* Scrollbar personalizado */
-::-webkit-scrollbar {
-  width: 6px;
-  background: #181818;
+/*
+  Sistema visual de FitLife.
+  Negro, blanco y un solo acento: el lima marca lo que se pulsa y lo que ya está hecho.
+  Los discos y los datos secundarios van en tonos hierro. El rojo solo significa error o borrar.
+*/
+@theme {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+
+  --color-floor: #0d0d0d;
+  --color-mat: #1a1a1a;
+  --color-mat-2: #262626;
+  --color-line: #3a3a3a;
+  --color-chalk: #ffffff;
+  --color-dust: #a8a8a8;
+  --color-go: #c4ff03;
+  --color-go-hi: #d5ff4d;
+  --color-red: #e5432f;
+  --color-iron: #808080;
+  --color-steel: #c8c8c8;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-::-webkit-scrollbar-thumb {
-  background: #1DB954;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #169c43;
-}
-
-/* Selección de texto personalizada */
-::selection {
-  background: #1DB954;
-  color: #0A0A0A;
-}
-
-::-moz-selection {
-  background: #1DB954;
-  color: #0A0A0A;
-}
-
-html {
-  background-color: #0A0A0A;
-}
-
-@keyframes scroll {
-  0% {
-    transform: translateX(0);
+@layer base {
+  html {
+    background: var(--color-floor);
+    color: var(--color-chalk);
+    color-scheme: dark;
+    accent-color: var(--color-go);
+    scrollbar-color: var(--color-line) transparent;
   }
+  body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, select, label[for], summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-go-hi); outline-offset: 3px; }
+  ::selection { background: var(--color-go); color: var(--color-floor); }
+}
 
-  100% {
-    transform: translateX(-50%);
+@layer components {
+  /* Letras anchas, como las estampadas en un disco */
+  .stamp {
+    font-stretch: 125%;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 0.98;
   }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    min-height: 46px;
+    padding: 0 1.25rem;
+    border-radius: 10px;
+    font-weight: 650;
+    white-space: nowrap;
+    transition: background-color 0.18s, color 0.18s, opacity 0.18s;
+  }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .btn:disabled { opacity: 0.5; }
+  .btn-go { background: var(--color-go); color: var(--color-floor); }
+  .btn-go:hover:not(:disabled) { background: var(--color-go-hi); }
+  .btn-soft { background: var(--color-mat-2); color: var(--color-chalk); }
+  .btn-soft:hover:not(:disabled) { background: var(--color-line); }
+  .btn-ink { background: var(--color-floor); color: var(--color-chalk); }
+  .btn-ink:hover:not(:disabled) { background: var(--color-mat-2); }
+  .btn-danger { background: transparent; color: #ff8576; }
+  .btn-danger:hover:not(:disabled) { background: rgb(229 67 47 / 0.16); }
+
+  .icon-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 10px;
+    color: var(--color-dust);
+    transition: background-color 0.18s, color 0.18s;
+  }
+  .icon-btn svg { width: 19px; height: 19px; }
+  .icon-btn:hover { background: var(--color-mat-2); color: var(--color-chalk); }
+
+  .panel { background: var(--color-mat); border-radius: 16px; padding: clamp(1.25rem, 2.2vw, 1.75rem); }
+
+  .field {
+    width: 100%;
+    min-height: 48px;
+    padding: 0.7rem 0.9rem;
+    border-radius: 10px;
+    background: var(--color-mat-2);
+    border: 1px solid transparent;
+    color: var(--color-chalk);
+    transition: border-color 0.18s, background-color 0.18s;
+  }
+  .field::placeholder { color: #929292; }
+  .field:hover:not(:disabled) { border-color: var(--color-line); }
+  .field:focus { outline: none; border-color: var(--color-go); background: var(--color-floor); }
+  .field:disabled { background: transparent; border-color: var(--color-line); color: var(--color-chalk); opacity: 1; }
+  textarea.field { resize: vertical; }
+  select.field {
+    appearance: none;
+    padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23a8a8a8' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.9rem center;
+  }
+  select.field option { background: var(--color-mat); color: var(--color-chalk); }
+  .link { color: var(--color-go-hi); font-weight: 600; text-underline-offset: 4px; }
+  .link:hover { text-decoration: underline; }
+
+  /* Barra: manga de acero con discos vistos de canto */
+  .bar { position: relative; display: flex; align-items: center; height: var(--bar-h, 200px); }
+  .bar-steel {
+    position: absolute;
+    inset: 50% 0 auto 0;
+    height: 14px;
+    translate: 0 -50%;
+    border-radius: 0 5px 5px 0;
+    background: linear-gradient(#e6e6e6, #a3a3a3 55%, #707070);
+  }
+  .bar-collar { position: relative; z-index: 1; width: 16px; height: 46px; flex: none; margin-left: 9%; border-radius: 4px; background: linear-gradient(#f2f2f2, #adadad 50%, #777777); }
+  .bar-slots { position: relative; z-index: 1; display: flex; flex: 1; align-items: center; height: 100%; gap: 4px; padding: 0 7% 0 4px; }
+  .bar-slot { position: relative; flex: 1 1 0; max-width: calc(var(--bar-h, 200px) * 0.4); min-width: 0; border-radius: 9px; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.16); }
+  .bar-plate {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    font-stretch: 112%;
+    font-weight: 800;
+    transition: background-color 0.3s, color 0.3s;
+    box-shadow: inset 5px 0 0 rgb(255 255 255 / 0.16), inset -7px 0 0 rgb(0 0 0 / 0.16);
+  }
+  .bar-slot > .bar-ghost { position: absolute; inset: 8% 0 auto; text-align: center; font-weight: 650; color: var(--color-dust); }
+
+  /* ---- Landing: paneles negros sobre página blanca ---- */
+  .lp { display: flow-root; background: #fff; color: var(--color-floor); }
+  .lp :focus-visible { outline-color: var(--color-floor); }
+  .lp :is(.lp-dark, .lp-nav) :focus-visible { outline-color: var(--color-go); }
+  .lp-dark { background: var(--color-floor); color: var(--color-chalk); }
+  .lp-title { font-weight: 600; letter-spacing: -0.045em; line-height: 1.02; }
+  .lp-tag { display: inline-flex; align-items: center; min-height: 42px; padding: 0 1.1rem; border-radius: 99px; font-weight: 550; }
+
+  /* Botón con flecha: al pasar, la flecha sale por un lado y entra por el otro */
+  .pill { display: inline-flex; align-items: center; justify-content: center; gap: 0.9rem; min-height: 52px; padding: 0 1.5rem; border-radius: 99px; font-weight: 650; white-space: nowrap; transition: background-color 0.25s, color 0.25s; }
+  .pill:has(.arrow) { padding-right: 0.5rem; }
+  .pill-go { background: var(--color-go); color: var(--color-floor); }
+  .pill-go:hover { background: var(--color-go-hi); }
+  .pill-soft { background: #2a2b2b; color: #fff; }
+  .pill-soft:hover { background: #fff; color: var(--color-floor); }
+  .pill-ink { background: var(--color-floor); color: #fff; }
+  .pill-ink:hover { background: #333; }
+  .arrow { position: relative; display: grid; place-items: center; width: 36px; height: 36px; flex: none; overflow: hidden; border-radius: 99px; background: var(--color-floor); color: #fff; }
+  .arrow svg { grid-area: 1 / 1; width: 17px; height: 17px; transition: translate 0.4s var(--ease-out); }
+  .arrow svg:last-child { translate: -28px 28px; }
+  :is(a, button):hover > .arrow svg:first-child { translate: 28px -28px; }
+  :is(a, button):hover > .arrow svg:last-child { translate: 0 0; }
+
+  /* Menú: transparente sobre la portada, cápsula de cristal al bajar */
+  .lp-nav { position: fixed; z-index: 40; inset: 20px 20px auto; color: #fff; border-radius: 22px; transition: translate 0.45s var(--ease-out), background-color 0.3s, backdrop-filter 0.3s; }
+  .lp-nav[data-solid] { background: rgb(13 13 13 / 0.92); backdrop-filter: blur(18px); }
+  .lp-nav[data-hidden]:not(:focus-within) { translate: 0 calc(-100% - 28px); }
+  .lp-link { position: relative; display: inline-flex; align-items: center; min-height: 44px; font-weight: 550; }
+  .lp-link::after { content: ""; position: absolute; inset: auto 0 8px; height: 2px; background: var(--color-go); scale: 0 1; transform-origin: right; transition: scale 0.35s var(--ease-out); }
+  .lp-link:hover::after { scale: 1 1; transform-origin: left; }
+
+  /* Tarjetas del panel: una luz sigue al puntero */
+  .glow { position: relative; overflow: hidden; border-radius: 22px; background: #222; transition: background-color 0.3s; }
+  .glow::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity 0.35s; background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgb(196 255 3 / 0.2), transparent); }
+  .glow:hover::before { opacity: 1; }
+  .glow > * { position: relative; }
+  .glow .ico { transition: color 0.3s, rotate 0.5s var(--ease-out), scale 0.5s var(--ease-out); }
+  .glow:hover .ico { color: var(--color-go); rotate: -8deg; scale: 1.08; }
+
+  .zone { height: 330px; transition: height 0.6s var(--ease-out); }
+  .zone[data-active] { height: 430px; }
+  .zone img { transition: scale 0.9s var(--ease-out); }
+  .zone:hover img { scale: 1.05; }
+  .fold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.45s var(--ease-out), visibility 0.45s; }
+  .fold > * { overflow: hidden; }
+  .fold[data-open] { grid-template-rows: 1fr; visibility: visible; }
+
+  /* Globo de Fito */
+  .fito-says { position: relative; padding: 0.85rem 1.25rem; border-radius: 20px; background: var(--color-floor); color: #fff; font-size: 1.125rem; font-weight: 550; }
+  .fito-says::after { content: ""; position: absolute; top: calc(100% - 9px); left: 92px; width: 20px; height: 20px; rotate: 45deg; border-radius: 4px; background: inherit; }
+
+  .fito-end::after { left: auto; right: 56px; }
+  .fito-side::after { top: calc(50% - 10px); left: -7px; }
+
+  .brand-mask { background: var(--color-go); mask: url("/img/marca.webp") center / contain no-repeat; }
+  .no-bar { scrollbar-width: none; }
+
+  /* Sobre el lima de marca, los huecos se dibujan en oscuro */
+  .final-bar .bar-slot { box-shadow: inset 0 0 0 1.5px rgb(0 0 0 / 0.3); }
+  .final-bar .bar-ghost { color: var(--color-floor); }
+  .final-bar .bar-plate[data-last] { background: var(--color-floor) !important; color: var(--color-chalk) !important; }
 }
 
-.animate-scroll {
-  display: flex;
-  width: 200%;
-  /* duplicamos el ancho del contenedor */
-  animation: scroll 15s linear infinite;
-  /* más tiempo = más suave */
-}
+.Toastify__toast { font-family: var(--font-sans); border-radius: 12px; background: var(--color-mat-2); color: var(--color-chalk); }
 
-.animate-scroll:hover {
-  animation-play-state: paused;
+@media (prefers-reduced-motion: reduce) {
+  /* La barra de Toastify queda fuera: su animación es la que cuenta el tiempo del aviso */
+  *:not(.Toastify__progress-bar), *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

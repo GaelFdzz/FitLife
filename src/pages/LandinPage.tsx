@@ -1,430 +1,127 @@
-import { Apple, ArrowRight, Smartphone, Sparkle, Target, TrendingUp, Users, Watch } from "lucide-react"
-import { Link } from "react-router-dom"
+import { useEffect, useRef, useState } from "react"
+import { Link, useLocation } from "react-router-dom"
+import { Barbell } from "../components/ui"
+import SiteFooter from "../components/SiteFooter"
+import AppTabs from "../components/landing/AppTabs"
+import Faq from "../components/landing/Faq"
+import FeaturePanel from "../components/landing/FeaturePanel"
+import FitoPose from "../components/FitoPose"
+import Hero from "../components/landing/Hero"
+import LandingNav from "../components/landing/LandingNav"
+import { Arrow, Lines } from "../components/landing/shared"
+import Zones from "../components/landing/Zones"
+import { gsap, reducedMotion, ScrollTrigger, useGSAP } from "../lib/motion"
 
+const steps = [
+  ["Crea tu cuenta", "Nombre, correo, medidas y objetivo. Sin tarjeta."],
+  ["Arma tu plan", "Elige los ejercicios, las sesiones y la hora del aviso."],
+  ["Entrena", "Marca cada ejercicio y guarda peso, series y notas."],
+]
 
 export default function LandinPage() {
+  const root = useRef<HTMLDivElement>(null)
+  // La barra del final se carga al llegar a ella
+  const [loaded, setLoaded] = useState(reducedMotion)
+  const { hash, key } = useLocation()
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth" })
+  }, [hash, key])
+
+  useGSAP((_, contextSafe) => {
+    const mm = gsap.matchMedia()
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      const at = (trigger: gsap.DOMTarget, start = "top 85%") => ({ trigger, start, once: true })
+
+      // Portada
+      gsap.timeline()
+        .from("[data-hero-photo]", { scale: 1.18, autoAlpha: 0, duration: 1.8, ease: "power2.out" })
+        .from("[data-hero] [data-line]", { yPercent: 115, duration: 1, ease: "power4.out", stagger: 0.1 }, 0.2)
+        .from("[data-hero] [data-fade]", { y: 20, autoAlpha: 0, stagger: 0.1 }, 0.75)
+        .from("[data-card]", { y: 70, autoAlpha: 0, duration: 0.8, stagger: 0.1 }, 0.8)
+      gsap.to("[data-hero-move]", { yPercent: 9, ease: "none", scrollTrigger: { trigger: "[data-hero]", start: "top top", end: "bottom top", scrub: true } })
+
+      // Titulares por líneas
+      gsap.utils.toArray<HTMLElement>("h2:has([data-line])").forEach(h =>
+        gsap.from(h.querySelectorAll("[data-line]"), { yPercent: 115, duration: 0.9, ease: "power4.out", stagger: 0.1, scrollTrigger: at(h) }))
+
+      // El texto se enciende palabra a palabra mientras se baja
+      gsap.from("[data-word]", { opacity: 0.18, stagger: 0.1, ease: "none", scrollTrigger: { trigger: "[data-words]", start: "top 88%", end: "bottom 70%", scrub: true } })
+      gsap.from("[data-zone]", { x: 160, autoAlpha: 0, duration: 0.9, stagger: 0.1, clearProps: "transform,opacity,visibility", scrollTrigger: at("[data-zone]") })
+
+      // Panel de funciones: entran las tarjetas y luego se mueve cada icono
+      const panel = at("#funciones", "top 65%")
+      gsap.from("[data-tile]", { y: 50, scale: 0.94, autoAlpha: 0, duration: 0.7, stagger: 0.06, clearProps: "transform,opacity,visibility", scrollTrigger: panel })
+      gsap.fromTo("[data-brand]", { clipPath: "inset(100% 0 0 0)" }, { clipPath: "inset(0% 0 0 0)", duration: 1.2, ease: "power3.inOut", delay: 0.4, scrollTrigger: panel })
+      gsap.fromTo("[data-brand-photo]", { scale: 1.25 }, { scale: 1.02, ease: "none", scrollTrigger: { trigger: "#funciones", start: "top bottom", end: "bottom top", scrub: true } })
+      gsap.from("[data-bell]", { keyframes: { rotation: [0, 18, -15, 10, -6, 0] }, duration: 1, delay: 0.7, transformOrigin: "50% 0%", scrollTrigger: panel })
+      gsap.from("[data-level]", { scaleY: 0, duration: 0.6, stagger: 0.12, ease: "back.out(2)", delay: 0.7, scrollTrigger: panel })
+      gsap.fromTo("[data-spark]", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.2, ease: "power2.inOut", delay: 0.8, scrollTrigger: panel })
+      gsap.from("[data-count]", { textContent: 0, snap: { textContent: 1 }, duration: 0.9, ease: "none", delay: 0.6, scrollTrigger: panel })
+
+      // La app crece hasta ocupar su sitio
+      gsap.from("[data-stage]", { scale: 0.86, y: 60, ease: "none", scrollTrigger: { trigger: "[data-stage]", start: "top 100%", end: "top 35%", scrub: 0.4 } })
+      gsap.from("[data-peek]", { yPercent: 75, duration: 0.9, ease: "back.out(1.5)", scrollTrigger: at("[data-stage]", "top 62%") })
+
+      // Pasos
+      gsap.from("[data-steps-line]", { scaleX: 0, transformOrigin: "left", ease: "none", scrollTrigger: { trigger: "[data-steps]", start: "top 80%", end: "top 30%", scrub: 0.4 } })
+      gsap.from("[data-step]", { y: 60, autoAlpha: 0, duration: 0.8, stagger: 0.14, clearProps: "transform,opacity,visibility", scrollTrigger: at("[data-steps]") })
+
+      ScrollTrigger.create({ trigger: "[data-final]", start: "top 65%", once: true, onEnter: () => setLoaded(true) })
+    })
+
+    // Los botones principales se acercan un poco al puntero
+    mm.add("(prefers-reduced-motion: no-preference) and (hover: hover)", () => {
+      const offs = gsap.utils.toArray<HTMLElement>("[data-magnet]").map(el => {
+        const move = contextSafe!((e: PointerEvent) => {
+          const r = el.getBoundingClientRect()
+          gsap.to(el, { x: (e.clientX - r.left - r.width / 2) * 0.18, y: (e.clientY - r.top - r.height / 2) * 0.28, duration: 0.3 })
+        })
+        const leave = contextSafe!(() => { gsap.to(el, { x: 0, y: 0, duration: 0.6, ease: "elastic.out(1, 0.5)" }) })
+        el.addEventListener("pointermove", move)
+        el.addEventListener("pointerleave", leave)
+        return () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerleave", leave) }
+      })
+      return () => offs.forEach(off => off())
+    })
+  }, { scope: root })
+
   return (
-    <div className="min-h-screen bg-[#0A0A0A]">
-      {/* Inicio */}
-      <section className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-[#1DB954]/20 via-[#0A0A0A] to-[#0A0A0A]" />
-        <div className="relative container mx-auto px-4 py-48">
-          <div className="text-center space-y-8">
+    <div ref={root} className="lp overflow-x-clip pb-px">
+      <LandingNav />
+      <main>
+        <Hero />
+        <Zones />
+        <FeaturePanel />
+        <AppTabs />
 
-            <h1 className="text-5xl md:text-7xl font-bold text-balance text-[#FAFAFA]">
-              Tu sistema integral de <span className="text-[#1DB954]">bienestar</span>
-            </h1>
-
-            <p className="text-xl text-[#A3A3A3] max-w-2xl mx-auto text-balance">
-              Planes de ejercicio personalizados, seguimiento nutricional y conexión con dispositivos wearables. Todo en
-              una sola plataforma.
-            </p>
-
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link
-                to="/register"
-                className="inline-flex items-center justify-center px-6 py-3 text-lg font-medium rounded-lg bg-[#1DB954] text-[#0A0A0A] hover:opacity-90 transition-opacity"
-              >
-                Comenzar Gratis <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-              <Link
-                to="/login"
-                className="inline-flex items-center justify-center px-6 py-3 text-lg font-medium rounded-lg border border-[#404040] text-[#FAFAFA] hover:bg-[#1A1A1A] transition-colors"
-              >
-                Iniciar Sesión
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Scroll infinito */}
-      <section>
-        <div className="container mx-auto px-4 py-16">
-          <h2 className="text-3xl md:text-4xl font-bold mb-6 text-center text-[#FAFAFA]">¿Por qué elegir FitLife?</h2>
-          <div className="relative overflow-hidden py-8">
-            <div
-              className="absolute left-0 top-0 bottom-0 w-24 z-20 pointer-events-none"
-              style={{
-                background: "linear-gradient(to right, #0A0A0A 0%, rgba(10,10,10,0) 100%)"
-              }}
-            />
-            <div
-              className="absolute right-0 top-0 bottom-0 w-24 z-20 pointer-events-none"
-              style={{
-                background: "linear-gradient(to left, #0A0A0A 0%, rgba(10,10,10,0) 100%)"
-              }}
-            />
-            <div className="flex gap-8 w-[200%] animate-scroll">
-              {[
-                "Planes de ejercicio basados en ciencia deportiva",
-                "Seguimiento automático de progreso",
-                "Integración con más de 50 dispositivos wearables",
-                "Notificaciones inteligentes y recordatorios",
-                "Biblioteca con más de 500 ejercicios",
-                "Calculadora de IMC y métricas de salud",
-              ].map((benefit, index) => (
-                <div
-                  key={`first-${index}`}
-                  className="flex items-center gap-2 whitespace-nowrap text-lg font-medium"
-                >
-                  <span className="text-[#FAFAFA] leading-none">{benefit}</span>
-                  <span></span>
-                  <span></span>
-                  <Sparkle className="text-[#1DB954]/60 h-5 w-5" />
-                </div>
+        <section id="empezar" className="mx-auto max-w-[1440px] scroll-mt-8 px-5 pt-24 sm:px-10 lg:pt-32">
+          <h2 className="lp-title text-[clamp(2.3rem,4.6vw,4.2rem)]"><Lines lines={["Empiezas en tres pasos"]} /></h2>
+          <div data-steps className="relative mt-12">
+            <span aria-hidden className="absolute inset-x-0 top-0 hidden h-1 rounded-full bg-black/10 md:block"><span data-steps-line className="block h-full rounded-full bg-floor" /></span>
+            <ol className="grid gap-4 md:grid-cols-3 md:pt-8">
+              {steps.map(([t, d], i) => (
+                <li key={t} data-step className={`group relative flex min-h-72 flex-col justify-between gap-10 overflow-hidden rounded-[26px] p-7 transition-colors duration-300 ${i === 2 ? "lp-dark bg-[#1c1c1c]!" : "bg-[#f1f1f1] hover:bg-go"}`}>
+                  {i === 2 && <span className="absolute top-6 right-6"><FitoPose pose="barra" className="w-44 lg:w-52" /></span>}
+                  <span className="lp-title num text-7xl transition-transform duration-500 ease-out group-hover:-translate-y-1">{i + 1}</span>
+                  <div><h3 className="text-2xl font-semibold tracking-[-0.03em]">{t}</h3><p className="mt-2 max-w-[32ch] text-lg opacity-75">{d}</p></div>
+                </li>
               ))}
-
-              {[
-                "Planes de ejercicio basados en ciencia deportiva",
-                "Seguimiento automático de progreso",
-                "Integración con más de 50 dispositivos wearables",
-                "Notificaciones inteligentes y recordatorios",
-                "Biblioteca con más de 500 ejercicios",
-                "Calculadora de IMC y métricas de salud",
-              ].map((benefit, index) => (
-                <div
-                  key={`second-${index}`}
-                  className="flex items-center gap-2 whitespace-nowrap text-lg font-medium"
-                >
-                  <span className="text-[#FAFAFA] leading-none">{benefit}</span>
-                  <Sparkle className="text-[#1DB954]/60 h-5 w-5" />
-                </div>
-              ))}
-            </div>
+            </ol>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Motivacional */}
-      <section>
-        <div className="container mx-auto px-4">
-          <div className="grid md:grid-cols-2 gap-12 items-center">
-            <div className="space-y-8">
+        <Faq />
 
-              <h2 className="text-[#FAFAFA] text-5xl md:text-6xl font-bold leading-tight">
-                Desbloquea todo tu potencial con <span className="text-[#1DB954]">FitLife</span>
-              </h2>
-
-              <p className="text-[#B3B3B3] text-lg leading-relaxed">
-                Olvídate de las hojas de cálculo y las apps complicadas. FitLife integra ejercicio,
-                nutrición y seguimiento de salud en una sola plataforma intuitiva. Deja que la tecnología trabaje por ti.
-              </p>
-            </div>
-
-            <div className="relative">
-              <div className="aspect-square bg-gradient-to-br from-pink-300 to-pink-400 rounded-2xl overflow-hidden">
-                <img
-                  src="https://images.unsplash.com/photo-1550345332-09e3ac987658?w=800&q=80"
-                  alt="Fitness athlete"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </div>
+        <section data-final className="mx-2 overflow-hidden rounded-[32px] bg-go pt-14 pb-10 sm:mx-3 lg:pt-20">
+          <div className="flex flex-wrap items-end justify-between gap-8 px-5 sm:px-10">
+            <h2 className="lp-title text-[clamp(2.8rem,8.5vw,8rem)]"><Lines lines={["Pon el", "primer disco."]} /></h2>
+            <Link to="/register" data-magnet className="pill pill-ink">Crear cuenta gratis <Arrow className="bg-go! text-floor!" /></Link>
           </div>
-        </div>
-      </section>
-
-      {/* Estadisticas */}
-      <section className="py-20">
-        <div className="container mx-auto px-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-            <div>
-              <h3 className="text-4xl md:text-5xl font-bold text-[#1DB954]">10,000+</h3>
-              <p className="text-[#A3A3A3] mt-2">Usuarios Activos</p>
-            </div>
-            <div>
-              <h3 className="text-4xl md:text-5xl font-bold text-[#1DB954]">50+</h3>
-              <p className="text-[#A3A3A3] mt-2">Ejercicios</p>
-            </div>
-            <div>
-              <h3 className="text-4xl md:text-5xl font-bold text-[#1DB954]">10+</h3>
-              <p className="text-[#A3A3A3] mt-2">Wearables Compatibles</p>
-            </div>
-            <div>
-              <h3 className="text-4xl md:text-5xl font-bold text-[#1DB954]">99%</h3>
-              <p className="text-[#A3A3A3] mt-2">Disponibilidad</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Cómo Funciona */}
-      <section className="py-20 bg-[#1A1A1A]/20">
-        <div className="container mx-auto px-4">
-          <h2 className="text-3xl md:text-4xl font-bold text-center mb-16 text-[#FAFAFA]">
-            Comienza en 3 simples pasos
-          </h2>
-          <div className="grid md:grid-cols-3 gap-8">
-            <div className="text-center space-y-4">
-              <div className="w-16 h-16 bg-[#1DB954]/20 rounded-full flex items-center justify-center mx-auto border-2 border-[#1DB954]">
-                <span className="text-2xl font-bold text-[#1DB954]">1</span>
-              </div>
-              <h3 className="text-xl font-semibold text-[#FAFAFA]">Crea tu perfil</h3>
-              <p className="text-[#A3A3A3]">
-                Regístrate en menos de 2 minutos. Cuéntanos tus objetivos, nivel actual y preferencias de ejercicio.
-              </p>
-            </div>
-
-            <div className="text-center space-y-4">
-              <div className="w-16 h-16 bg-[#1DB954]/20 rounded-full flex items-center justify-center mx-auto border-2 border-[#1DB954]">
-                <span className="text-2xl font-bold text-[#1DB954]">2</span>
-              </div>
-              <h3 className="text-xl font-semibold text-[#FAFAFA]">Recibe tu plan personalizado</h3>
-              <p className="text-[#A3A3A3]">
-                Nuestro sistema genera un plan de ejercicios y nutrición adaptado específicamente a ti.
-              </p>
-            </div>
-
-            <div className="text-center space-y-4">
-              <div className="w-16 h-16 bg-[#1DB954]/20 rounded-full flex items-center justify-center mx-auto border-2 border-[#1DB954]">
-                <span className="text-2xl font-bold text-[#1DB954]">3</span>
-              </div>
-              <h3 className="text-xl font-semibold text-[#FAFAFA]">Entrena y monitorea tu progreso</h3>
-              <p className="text-[#A3A3A3]">
-                Sigue tus entrenamientos, registra tu nutrición y observa cómo alcanzas tus metas día a día.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Características Principales */}
-      <section className="py-20">
-        <div className="container mx-auto px-4">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-[#FAFAFA]">
-              Todo lo que necesitas para alcanzar tus metas
-            </h2>
-            <p className="text-[#A3A3A3] text-lg max-w-2xl mx-auto">
-              FitLife combina tecnología avanzada con planes personalizados para transformar tu estilo de vida.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm hover:bg-[#1A1A1A]/70 transition-colors rounded-lg p-6">
-              <Target className="h-10 w-10 text-[#1DB954] mb-4" />
-              <h3 className="text-xl font-semibold mb-2 text-[#FAFAFA]">Planes Personalizados</h3>
-              <p className="text-[#A3A3A3]">Ejercicios adaptados a tus objetivos, nivel y preferencias personales.</p>
-            </div>
-
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm hover:bg-[#1A1A1A]/70 transition-colors rounded-lg p-6">
-              <TrendingUp className="h-10 w-10 text-[#1DB954] mb-4" />
-              <h3 className="text-xl font-semibold mb-2 text-[#FAFAFA]">Seguimiento Nutricional</h3>
-              <p className="text-[#A3A3A3]">
-                Registra tus alimentos y recibe recomendaciones automáticas para una dieta balanceada.
-              </p>
-            </div>
-
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm hover:bg-[#1A1A1A]/70 transition-colors rounded-lg p-6">
-              <Watch className="h-10 w-10 text-[#1DB954] mb-4" />
-              <h3 className="text-xl font-semibold mb-2 text-[#FAFAFA]">Dispositivos Wearables</h3>
-              <p className="text-[#A3A3A3]">Conecta tus pulseras y relojes inteligentes para un seguimiento completo.</p>
-            </div>
-
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm hover:bg-[#1A1A1A]/70 transition-colors rounded-lg p-6">
-              <Users className="h-10 w-10 text-[#1DB954] mb-4" />
-              <h3 className="text-xl font-semibold mb-2 text-[#FAFAFA]">Comunidad Activa</h3>
-              <p className="text-[#A3A3A3]">
-                Únete a una comunidad de personas con objetivos similares y mantente motivado.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Sección: Integraciones/Partners */}
-      <section className="py-20 bg-[#1A1A1A]/20">
-        <div className="container mx-auto px-4">
-          <h2 className="text-3xl md:text-4xl font-bold text-center mb-4 text-[#FAFAFA]">
-            Compatible con tus dispositivos favoritos
-          </h2>
-          <p className="text-[#A3A3A3] text-center mb-12 max-w-2xl mx-auto">
-            Sincroniza automáticamente tus datos de más de 50 dispositivos y aplicaciones
-          </p>
-
-          <div className="flex flex-wrap justify-center items-center gap-12 opacity-70">
-            <div className="flex items-center gap-3">
-              <Apple className="h-12 w-12 text-[#FAFAFA]" />
-              <span className="text-xl font-semibold text-[#FAFAFA]">Apple Watch</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <Watch className="h-12 w-12 text-[#FAFAFA]" />
-              <span className="text-xl font-semibold text-[#FAFAFA]">Fitbit</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <Smartphone className="h-12 w-12 text-[#FAFAFA]" />
-              <span className="text-xl font-semibold text-[#FAFAFA]">Garmin</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <Watch className="h-12 w-12 text-[#FAFAFA]" />
-              <span className="text-xl font-semibold text-[#FAFAFA]">Samsung Health</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Testimonios */}
-      <section className="py-20">
-        <div className="container mx-auto px-4">
-          <h2 className="text-3xl md:text-4xl font-bold text-center mb-16 text-[#FAFAFA]">
-            Historias de transformación
-          </h2>
-          <div className="grid md:grid-cols-3 gap-8">
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm rounded-lg p-6 space-y-4">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-gradient-to-br from-[#1DB954] to-[#1ed760] rounded-full" />
-                <div>
-                  <h4 className="font-semibold text-[#FAFAFA]">María González</h4>
-                  <p className="text-sm text-[#A3A3A3]">Perdió 15kg en 6 meses</p>
-                </div>
-              </div>
-              <p className="text-[#A3A3A3]">
-                "FitLife cambió mi vida. Los planes personalizados y el seguimiento nutricional me ayudaron a alcanzar mis metas de forma sostenible."
-              </p>
-            </div>
-
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm rounded-lg p-6 space-y-4">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-gradient-to-br from-[#1DB954] to-[#1ed760] rounded-full" />
-                <div>
-                  <h4 className="font-semibold text-[#FAFAFA]">Carlos Ramírez</h4>
-                  <p className="text-sm text-[#A3A3A3]">Ganó 8kg de músculo</p>
-                </div>
-              </div>
-              <p className="text-[#A3A3A3]">
-                "La biblioteca de ejercicios es increíble. Cada rutina está bien explicada y puedo ver mi progreso en tiempo real."
-              </p>
-            </div>
-
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm rounded-lg p-6 space-y-4">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-gradient-to-br from-[#1DB954] to-[#1ed760] rounded-full" />
-                <div>
-                  <h4 className="font-semibold text-[#FAFAFA]">Ana Martínez</h4>
-                  <p className="text-sm text-[#A3A3A3]">Mejoró su resistencia</p>
-                </div>
-              </div>
-              <p className="text-[#A3A3A3]">
-                "La integración con mi Apple Watch hace que el seguimiento sea automático. No tengo que preocuparme por registrar nada manualmente."
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section className="py-20 bg-[#1A1A1A]/20">
-        <div className="container mx-auto px-4 max-w-3xl">
-          <h2 className="text-3xl md:text-4xl font-bold text-center mb-12 text-[#FAFAFA]">
-            Preguntas frecuentes
-          </h2>
-          <div className="space-y-6">
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm rounded-lg p-6">
-              <h3 className="text-xl font-semibold mb-3 text-[#FAFAFA]">¿FitLife es completamente gratis?</h3>
-              <p className="text-[#A3A3A3]">
-                Sí, puedes crear tu cuenta y acceder a todas las funcionalidades básicas sin costo. Ofrecemos planes personalizados, seguimiento nutricional y acceso a nuestra biblioteca de ejercicios.
-              </p>
-            </div>
-
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm rounded-lg p-6">
-              <h3 className="text-xl font-semibold mb-3 text-[#FAFAFA]">¿Necesito equipo especial para comenzar?</h3>
-              <p className="text-[#A3A3A3]">
-                No necesariamente. Nuestros planes incluyen ejercicios que puedes hacer en casa sin equipo, así como rutinas para gimnasio. Tú decides qué estilo se adapta mejor a ti.
-              </p>
-            </div>
-
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm rounded-lg p-6">
-              <h3 className="text-xl font-semibold mb-3 text-[#FAFAFA]">¿Cómo funciona la integración con wearables?</h3>
-              <p className="text-[#A3A3A3]">
-                Una vez conectes tu dispositivo (Apple Watch, Fitbit, Garmin, etc.), FitLife sincronizará automáticamente tus datos de actividad, pasos, calorías quemadas y frecuencia cardíaca.
-              </p>
-            </div>
-
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm rounded-lg p-6">
-              <h3 className="text-xl font-semibold mb-3 text-[#FAFAFA]">¿Puedo usar FitLife en mi teléfono?</h3>
-              <p className="text-[#A3A3A3]">
-                Sí, FitLife es una aplicación web responsive que funciona perfectamente en cualquier dispositivo: computadora, tablet o smartphone. Solo necesitas un navegador moderno.
-              </p>
-            </div>
-
-            <div className="border border-[#404040]/50 bg-[#1A1A1A]/50 backdrop-blur-sm rounded-lg p-6">
-              <h3 className="text-xl font-semibold mb-3 text-[#FAFAFA]">¿Mis datos están seguros?</h3>
-              <p className="text-[#A3A3A3]">
-                Absolutamente. Utilizamos encriptación de grado empresarial, autenticación JWT y cumplimos con los estándares de privacidad para proteger tu información de salud.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Panel Final */}
-      <section className="py-20">
-        <div className="container mx-auto px-4">
-          <div className="bg-gradient-to-br from-[#1DB954]/20 to-[#1DB954]/5 rounded-2xl p-12 text-center max-w-4xl mx-auto border border-[#1DB954]/20">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-[#FAFAFA]">
-              ¿Listo para transformar tu estilo de vida?
-            </h2>
-            <p className="text-[#A3A3A3] mb-8 text-lg max-w-2xl mx-auto">
-              Únete a más de 10,000 usuarios que ya están alcanzando sus objetivos de fitness con FitLife. Comienza gratis hoy mismo.
-            </p>
-            <Link
-              to="/register"
-              className="inline-flex items-center justify-center px-8 py-4 text-lg font-medium rounded-lg bg-[#1DB954] text-[#0A0A0A] hover:opacity-90 transition-opacity"
-            >
-              Crear Cuenta Gratis <ArrowRight className="ml-2 h-5 w-5" />
-            </Link>
-            <p className="text-sm text-[#A3A3A3] mt-4">
-              No se requiere tarjeta de crédito • Configura tu cuenta en menos de 2 minutos
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="bg-[#1A1A1A]/50 border-t border-[#404040]/30 py-12">
-        <div className="container mx-auto px-4">
-          <div className="grid md:grid-cols-4 gap-8 mb-8">
-            <div>
-              <h3 className="text-xl font-bold text-[#FAFAFA] mb-4">FitLife</h3>
-              <p className="text-[#A3A3A3] text-sm">
-                Tu sistema integral de bienestar. Alcanza tus metas de fitness con tecnología avanzada.
-              </p>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-[#FAFAFA] mb-4">Producto</h4>
-              <ul className="space-y-2 text-sm text-[#A3A3A3]">
-                <li><Link to="#" className="hover:text-[#1DB954] transition-colors">Características</Link></li>
-                <li><Link to="#" className="hover:text-[#1DB954] transition-colors">Planes</Link></li>
-                <li><Link to="#" className="hover:text-[#1DB954] transition-colors">Integraciones</Link></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-[#FAFAFA] mb-4">Compañía</h4>
-              <ul className="space-y-2 text-sm text-[#A3A3A3]">
-                <li><Link to="#" className="hover:text-[#1DB954] transition-colors">Sobre Nosotros</Link></li>
-                <li><Link to="#" className="hover:text-[#1DB954] transition-colors">Contacto</Link></li>
-                <li><Link to="#" className="hover:text-[#1DB954] transition-colors">Blog</Link></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-[#FAFAFA] mb-4">Legal</h4>
-              <ul className="space-y-2 text-sm text-[#A3A3A3]">
-                <li><Link to="#" className="hover:text-[#1DB954] transition-colors">Privacidad</Link></li>
-                <li><Link to="#" className="hover:text-[#1DB954] transition-colors">Términos</Link></li>
-                <li><Link to="#" className="hover:text-[#1DB954] transition-colors">Cookies</Link></li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="border-t border-[#404040]/30 pt-8 text-center text-sm text-[#A3A3A3]">
-            <p>Hecho por nosotros. *ahora si*</p>
-          </div>
-        </div>
-      </footer>
+          <Barbell className="final-bar mt-8" height={230} label="Barra con tres discos"
+            slots={["25", "20", "15"].map(kg => ({ id: kg, label: kg, on: loaded }))} />
+        </section>
+      </main>
+      <div className="lp-dark m-2 overflow-hidden rounded-[32px] sm:m-3"><SiteFooter /></div>
     </div>
   )
 }
